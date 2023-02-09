@@ -91,5 +91,5 @@ class GapFollower:
         if abs(steering_angle) > self.STRAIGHTS_STEERING_ANGLE:
             speed = self.CORNERS_SPEED
         else: speed = self.STRAIGHTS_SPEED
-        print('Steering angle in degrees: {}'.format((steering_angle/(np.pi/2))*90))
+        print("\r" + 'Steering angle in degrees: {}'.format((steering_angle/(np.pi/2))*90), end="")
         return speed, steering_angle

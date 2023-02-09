@@ -31,7 +31,6 @@ while not done:
 
     # stepping through the environment
     obs, step_reward, done, info = racecar_env.step(np.array(actions))
-    print(obs["poses_x"], obs["poses_y"])
 
     lap_time += step_reward
     nSteps += 1
