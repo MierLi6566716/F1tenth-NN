@@ -1,9 +1,21 @@
 import math
 import numpy as np
+from time import time
+import keyboard
  
 class DummyPlanner:
     def plan(self, obs):
-        return [0, 10.0]
+        return [math.pi/2, 1]
+
+class KeyboardPlanner:
+    MAX_SPEED = 2
+    def plan(self, obs):
+        speed = 0
+        steer = 0
+        if keyboard.is_pressed("up"): speed = self.MAX_SPEED
+        if keyboard.is_pressed("right"): steer = -1
+        if keyboard.is_pressed("left"): steer = 1
+        return[steer * math.pi/2, speed]
 
 class GapFollower:
 
@@ -91,5 +103,4 @@ class GapFollower:
         if abs(steering_angle) > self.STRAIGHTS_STEERING_ANGLE:
             speed = self.CORNERS_SPEED
         else: speed = self.STRAIGHTS_SPEED
-        print("\r" + 'Steering angle in degrees: {}'.format((steering_angle/(np.pi/2))*90), end="")
         return speed, steering_angle
