@@ -1,11 +1,12 @@
-import math
 import numpy as np
+import numpy.typing as npt
+import gym
 from time import time
 import keyboard
  
 class DummyPlanner:
     def plan(self, obs):
-        return [math.pi/2, 1]
+        return [np.pi/2, 1]
 
 class KeyboardPlanner:
     MAX_SPEED = 2
@@ -15,7 +16,90 @@ class KeyboardPlanner:
         if keyboard.is_pressed("up"): speed = self.MAX_SPEED
         if keyboard.is_pressed("right"): steer = -1
         if keyboard.is_pressed("left"): steer = 1
-        return[steer * math.pi/2, speed]
+        return[steer * np.pi/2, speed]
+
+class LongestPathPlanner:
+    MAX_SPEED = 2
+
+    def plan(self, obs):
+        quadrantN = len(obs)//4
+
+        frontIndexStart = quadrantN
+        frontIndexEnd = 3*quadrantN
+        maxI = np.argmax(obs[frontIndexStart:frontIndexEnd]) + frontIndexStart
+        angle = 2*np.pi/len(obs) * maxI - np.pi
+
+        return [angle, self.MAX_SPEED]
+
+class LongestReachablePathPlanner:
+    MAX_SPEED = 5
+    MIN_SPEED = 0.1
+    CAR_WIDTH = 0.31
+    ADJUSTMENT_STEP = 10
+
+    @staticmethod
+    def getCoordinates(r, angle):
+        return np.array([r*np.cos(angle), r*np.sin(angle)])
+
+    def plan(self, obs):
+        quadrantN = len(obs)//4
+        angleIncrement = 2*np.pi/len(obs)
+
+        frontIndexStart = quadrantN
+        frontIndexEnd = 3*quadrantN
+
+        maxI = np.argmax(obs[frontIndexStart:frontIndexEnd]) + frontIndexStart
+        originalI = maxI
+        lidarOrigin: npt.NDArray[np.int_] = np.array([0, 0])
+        carWidthOffset: npt.NDArray[np.int_] = np.array([0, self.CAR_WIDTH])
+        p0 = lidarOrigin - carWidthOffset
+        p2 = lidarOrigin + carWidthOffset
+
+        while True:
+            distantPoint: npt.NDArray[np.int_] = LongestReachablePathPlanner.getCoordinates(obs[maxI], 2*np.pi/len(obs) * maxI)
+            p1 = distantPoint - carWidthOffset
+            basis = np.linalg.inv(np.column_stack([p1 - p0, p2 - p0]))
+            numObstacles = 0
+            xCoordSum = 0
+
+            for i in range(frontIndexStart, frontIndexEnd):
+                dist = obs[i]
+                angle = angleIncrement * i
+                point = LongestReachablePathPlanner.getCoordinates(dist, angle)
+                changeOfBasis = basis.dot(point - p0)
+                inRegion = 0 <= changeOfBasis[0] <= 1 and 0 <= changeOfBasis[1] <= 1
+                if inRegion and changeOfBasis[0] < 0.95:
+                    numObstacles += 1
+                    xCoordSum += changeOfBasis[1]
+                    if maxI != originalI:
+                        break
+
+            if numObstacles == 0:
+                # we found an angle where there were no other points in the path
+                break
+
+            # Adjust angle away from where most of the obstacles where
+            # TODO: adjust so that we move on to the next group of largest distances
+            #       if we go back to a previous angle. Otherwise, we get stuck in
+            #       infinite loop.
+            avgXCoord = xCoordSum / numObstacles
+            if maxI - originalI > 0:
+                maxI += self.ADJUSTMENT_STEP
+            elif maxI - originalI < 0:
+                maxI -= self.ADJUSTMENT_STEP
+            else:
+                if avgXCoord < 0.5:
+                    maxI -= self.ADJUSTMENT_STEP
+                else:
+                    maxI += self.ADJUSTMENT_STEP
+            maxI = np.clip(maxI, 0, len(obs) - 1)
+            if maxI == 0 or maxI == len(obs) - 1:
+                print("could not find adjustment")
+                break
+
+        angle = 2*np.pi/len(obs) * maxI - np.pi
+        speedInterpolation = abs(angle)/np.pi
+        return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
 class GapFollower:
 
@@ -103,4 +187,4 @@ class GapFollower:
         if abs(steering_angle) > self.STRAIGHTS_STEERING_ANGLE:
             speed = self.CORNERS_SPEED
         else: speed = self.STRAIGHTS_SPEED
-        return speed, steering_angle
+        return [steering_angle, speed]
