@@ -9,14 +9,14 @@ class DummyPlanner:
         return [np.pi/2, 1]
 
 class KeyboardPlanner:
-    MAX_SPEED = 2
+    MAX_SPEED = 1
     def plan(self, obs):
         speed = 0
         steer = 0
         if keyboard.is_pressed("up"): speed = self.MAX_SPEED
         if keyboard.is_pressed("right"): steer = -1
         if keyboard.is_pressed("left"): steer = 1
-        return[steer * np.pi/2, speed]
+        return[steer * np.pi, speed]
 
 class LongestPathPlanner:
     MAX_SPEED = 2
@@ -31,32 +31,63 @@ class LongestPathPlanner:
 
         return [angle, self.MAX_SPEED]
 
+class WallFollowingPlanner:
+    WALL_OFFSET = 10
+    MAX_SPEED = 2
+    MIN_SPEED = 0.01
+
+    @staticmethod
+    def getCoordinates(r, angle):
+        return np.array([r*np.cos(angle), r*np.sin(angle)])
+
+    @staticmethod
+    def index2Angle(i, maxIndex, startAngle, endAngle):
+        angleRange = endAngle - startAngle
+        return  i/maxIndex * angleRange + startAngle
+
+    def plan(self, obs):
+        octantN = len(obs) // 6
+        angleIncrement = 3*np.pi / 2 * len(obs)
+
+        baseIndex = octantN 
+        rightSide = WallFollowingPlanner.getCoordinates(obs[baseIndex], WallFollowingPlanner.index2Angle(baseIndex, len(obs)-1, -np.pi/4, 5*np.pi/4))
+        rightSideOffset: npt.NDArray[np.int_] = WallFollowingPlanner.getCoordinates(obs[baseIndex + self.WALL_OFFSET], WallFollowingPlanner.index2Angle(baseIndex + self.WALL_OFFSET, len(obs)-1, -np.pi/4, 5*np.pi/4))
+        wallDirection: npt.NDArray[np.int_]= rightSideOffset - rightSide
+        angle = np.arctan2(wallDirection[1], wallDirection[0]) - np.pi/2
+        speedInterpolation = 2*abs(angle)/np.pi
+        return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+
 class LongestReachablePathPlanner:
     MAX_SPEED = 5
     MIN_SPEED = 0.1
-    CAR_WIDTH = 0.31
+    CAR_WIDTH = 0.31 + 0.1
     ADJUSTMENT_STEP = 10
 
     @staticmethod
     def getCoordinates(r, angle):
         return np.array([r*np.cos(angle), r*np.sin(angle)])
 
-    def plan(self, obs):
-        quadrantN = len(obs)//4
-        angleIncrement = 2*np.pi/len(obs)
+    @staticmethod
+    def index2Angle(i, maxIndex, startAngle, endAngle):
+        angleRange = endAngle - startAngle
+        return  i/maxIndex * angleRange + startAngle
 
-        frontIndexStart = quadrantN
-        frontIndexEnd = 3*quadrantN
+    def plan(self, obs):
+        octantN = len(obs)//6
+        angleIncrement = np.pi/len(obs)
+
+        frontIndexStart = octantN
+        frontIndexEnd = 5*octantN
 
         maxI = np.argmax(obs[frontIndexStart:frontIndexEnd]) + frontIndexStart
         originalI = maxI
         lidarOrigin: npt.NDArray[np.int_] = np.array([0, 0])
-        carWidthOffset: npt.NDArray[np.int_] = np.array([0, self.CAR_WIDTH])
+        carWidthOffset: npt.NDArray[np.int_] = np.array([self.CAR_WIDTH, 0])
         p0 = lidarOrigin - carWidthOffset
         p2 = lidarOrigin + carWidthOffset
 
         while True:
-            distantPoint: npt.NDArray[np.int_] = LongestReachablePathPlanner.getCoordinates(obs[maxI], 2*np.pi/len(obs) * maxI)
+            distantPoint: npt.NDArray[np.int_] = LongestReachablePathPlanner.getCoordinates(obs[maxI], LongestReachablePathPlanner.index2Angle(maxI, len(obs), -np.pi/4, 5*np.pi/4))
             p1 = distantPoint - carWidthOffset
             basis = np.linalg.inv(np.column_stack([p1 - p0, p2 - p0]))
             numObstacles = 0
@@ -64,13 +95,13 @@ class LongestReachablePathPlanner:
 
             for i in range(frontIndexStart, frontIndexEnd):
                 dist = obs[i]
-                angle = angleIncrement * i
+                angle = LongestReachablePathPlanner.index2Angle(i, len(obs), -np.pi/4, 5*np.pi/4)
                 point = LongestReachablePathPlanner.getCoordinates(dist, angle)
                 changeOfBasis = basis.dot(point - p0)
                 inRegion = 0 <= changeOfBasis[0] <= 1 and 0 <= changeOfBasis[1] <= 1
-                if inRegion and changeOfBasis[0] < 0.95:
+                if inRegion and changeOfBasis[1] < 0.95:
                     numObstacles += 1
-                    xCoordSum += changeOfBasis[1]
+                    xCoordSum += changeOfBasis[0]
                     if maxI != originalI:
                         break
 
@@ -97,7 +128,7 @@ class LongestReachablePathPlanner:
                 print("could not find adjustment")
                 break
 
-        angle = 2*np.pi/len(obs) * maxI - np.pi
+        angle = LongestReachablePathPlanner.index2Angle(maxI, len(obs), -np.pi/4, 5*np.pi/4) - np.pi
         speedInterpolation = abs(angle)/np.pi
         return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
