@@ -1,5 +1,6 @@
 import numpy as np
 import numpy.typing as npt
+from simple_pid.PID import PID
 import gym
 from time import time
 import keyboard
@@ -58,10 +59,10 @@ class WallFollowingPlanner:
         return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
 class LongestReachablePathPlanner:
-    MAX_SPEED = 5
-    MIN_SPEED = 0.1
-    CAR_WIDTH = 0.31 + 0.1
-    ADJUSTMENT_STEP = 10
+    MAX_SPEED = 6
+    MIN_SPEED = 4
+    CAR_WIDTH = 0.31 + 0.05
+    ADJUSTMENT_STEP = 5
 
     @staticmethod
     def getCoordinates(r, angle):
@@ -71,12 +72,14 @@ class LongestReachablePathPlanner:
     def index2Angle(i, maxIndex, startAngle, endAngle):
         angleRange = endAngle - startAngle
         return  i/maxIndex * angleRange + startAngle
+    
+    def __init__(self):
+        self.pid = PID(-1, 0, 0,setpoint=0)
 
     def plan(self, obs):
         octantN = len(obs)//6
-        angleIncrement = np.pi/len(obs)
 
-        frontIndexStart = octantN
+        frontIndexStart = 1*octantN
         frontIndexEnd = 5*octantN
 
         maxI = np.argmax(obs[frontIndexStart:frontIndexEnd]) + frontIndexStart
@@ -86,22 +89,23 @@ class LongestReachablePathPlanner:
         p0 = lidarOrigin - carWidthOffset
         p2 = lidarOrigin + carWidthOffset
 
+        iOffset = 0
+        iDirection = 1 if obs[originalI + self.ADJUSTMENT_STEP] > obs[originalI - self.ADJUSTMENT_STEP] else -1
+        switchedDirection = False
         while True:
-            distantPoint: npt.NDArray[np.int_] = LongestReachablePathPlanner.getCoordinates(obs[maxI], LongestReachablePathPlanner.index2Angle(maxI, len(obs), -np.pi/4, 5*np.pi/4))
+            distantPoint: npt.NDArray[np.int_] = LongestReachablePathPlanner.getCoordinates(obs[maxI], LongestReachablePathPlanner.index2Angle(maxI, len(obs) - 1, -np.pi/4, 5*np.pi/4))
             p1 = distantPoint - carWidthOffset
-            basis = np.linalg.inv(np.column_stack([p1 - p0, p2 - p0]))
+            basis = np.linalg.inv(np.column_stack([p2 - p0, p1 - p0]))
             numObstacles = 0
-            xCoordSum = 0
 
-            for i in range(frontIndexStart, frontIndexEnd):
+            for i in range(0, len(obs) - 1):
                 dist = obs[i]
-                angle = LongestReachablePathPlanner.index2Angle(i, len(obs), -np.pi/4, 5*np.pi/4)
+                angle = LongestReachablePathPlanner.index2Angle(i, len(obs) - 1, -np.pi/4, 5*np.pi/4)
                 point = LongestReachablePathPlanner.getCoordinates(dist, angle)
                 changeOfBasis = basis.dot(point - p0)
                 inRegion = 0 <= changeOfBasis[0] <= 1 and 0 <= changeOfBasis[1] <= 1
-                if inRegion and changeOfBasis[1] < 0.95:
+                if inRegion and changeOfBasis[1] < 0.8:
                     numObstacles += 1
-                    xCoordSum += changeOfBasis[0]
                     if maxI != originalI:
                         break
 
@@ -109,28 +113,26 @@ class LongestReachablePathPlanner:
                 # we found an angle where there were no other points in the path
                 break
 
-            # Adjust angle away from where most of the obstacles where
-            # TODO: adjust so that we move on to the next group of largest distances
-            #       if we go back to a previous angle. Otherwise, we get stuck in
-            #       infinite loop.
-            avgXCoord = xCoordSum / numObstacles
-            if maxI - originalI > 0:
-                maxI += self.ADJUSTMENT_STEP
-            elif maxI - originalI < 0:
-                maxI -= self.ADJUSTMENT_STEP
-            else:
-                if avgXCoord < 0.5:
-                    maxI -= self.ADJUSTMENT_STEP
-                else:
-                    maxI += self.ADJUSTMENT_STEP
+            # if maxI > originalI:
+            #     maxI = originalI - iOffset
+            # else:
+            #     iOffset += self.ADJUSTMENT_STEP
+            #     maxI = originalI + iOffset
+            maxI += self.ADJUSTMENT_STEP * iDirection
             maxI = np.clip(maxI, 0, len(obs) - 1)
             if maxI == 0 or maxI == len(obs) - 1:
-                print("could not find adjustment")
-                break
+                if not switchedDirection:
+                    iDirection *= -1
+                    maxI = originalI + self.ADJUSTMENT_STEP*iDirection
+                else:
+                    print("could not find adjustment")
+                    break
 
-        angle = LongestReachablePathPlanner.index2Angle(maxI, len(obs), -np.pi/4, 5*np.pi/4) - np.pi
-        speedInterpolation = abs(angle)/np.pi
-        return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+        angle = LongestReachablePathPlanner.index2Angle(maxI, len(obs) - 1, -np.pi/4, 5*np.pi/4) - np.pi/2
+        control = self.pid(float(angle))
+        if control is None: control = angle
+        speedInterpolation = 2*abs(control)/np.pi
+        return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
 class GapFollower:
 

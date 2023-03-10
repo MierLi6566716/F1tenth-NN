@@ -41,8 +41,8 @@ while not done:
     octantN = len(obs["scans"][0])//8
     # print("\r\x1b[2K" + f"{obs['scans'][0][octantN]:.1f} {obs['scans'][0][octantN + quadrantN]:.1f} {obs['scans'][0][octantN + 2*quadrantN]:.1f} {obs['scans'][0][octantN + 3*quadrantN]:.1f}", end="")
     # print("\r\x1b[2K" + f"{obs['scans'][0][0]:.1f} {obs['scans'][0][0 + quadrantN]:.1f} {obs['scans'][0][0 + 2*quadrantN]:.1f} {obs['scans'][0][0 + 3*quadrantN]:.1f}", end="")
-    print("\r\x1b[2K" + f"Min index = {np.argmin(obs['scans'][0])}, Max index = {np.argmax(obs['scans'][0])}, Total indices = {len(obs['scans'][0])}", end="")
-    racecar_env.render(mode='human')
+    # print("\r\x1b[2K" + f"Min index = {np.argmin(obs['scans'][0])}, Max index = {np.argmax(obs['scans'][0])}, Total indices = {len(obs['scans'][0])}", end="")
+    racecar_env.render(mode='human_fast')
 
     lap_time += step_reward
     nSteps += 1
