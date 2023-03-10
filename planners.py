@@ -32,9 +32,9 @@ class LongestPathPlanner:
 
         return [angle, self.MAX_SPEED]
 
-class WallFollowingPlanner:
+class WallFollowingPlannerAngle:
     WALL_OFFSET = 10
-    MAX_SPEED = 2
+    MAX_SPEED = 5
     MIN_SPEED = 0.01
 
     @staticmethod
@@ -51,12 +51,48 @@ class WallFollowingPlanner:
         angleIncrement = 3*np.pi / 2 * len(obs)
 
         baseIndex = octantN 
-        rightSide = WallFollowingPlanner.getCoordinates(obs[baseIndex], WallFollowingPlanner.index2Angle(baseIndex, len(obs)-1, -np.pi/4, 5*np.pi/4))
-        rightSideOffset: npt.NDArray[np.int_] = WallFollowingPlanner.getCoordinates(obs[baseIndex + self.WALL_OFFSET], WallFollowingPlanner.index2Angle(baseIndex + self.WALL_OFFSET, len(obs)-1, -np.pi/4, 5*np.pi/4))
+        rightSide = WallFollowingPlannerAngle.getCoordinates(obs[baseIndex], WallFollowingPlannerAngle.index2Angle(baseIndex, len(obs)-1, -np.pi/4, 5*np.pi/4))
+        rightSideOffset: npt.NDArray[np.int_] = WallFollowingPlannerAngle.getCoordinates(obs[baseIndex + self.WALL_OFFSET], WallFollowingPlannerAngle.index2Angle(baseIndex + self.WALL_OFFSET, len(obs)-1, -np.pi/4, 5*np.pi/4))
         wallDirection: npt.NDArray[np.int_]= rightSideOffset - rightSide
         angle = np.arctan2(wallDirection[1], wallDirection[0]) - np.pi/2
         speedInterpolation = 2*abs(angle)/np.pi
         return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+
+class WallFollowingPlannerDistance:
+    DISTANCE_TARGET = 0.31 + 1
+    WALL_OFFSET = 10
+    MAX_SPEED = 2
+    MIN_SPEED = 2
+
+    @staticmethod
+    def getCoordinates(r, angle):
+        return np.array([r*np.cos(angle), r*np.sin(angle)])
+
+    @staticmethod
+    def index2Angle(i, maxIndex, startAngle, endAngle):
+        angleRange = endAngle - startAngle
+        return  i/maxIndex * angleRange + startAngle
+
+    def __init__(self):
+        self.pid = PID(0.1, 0.0, 0.5, setpoint=self.DISTANCE_TARGET)
+
+    def plan(self, obs):
+        octantN = len(obs) // 6
+        angleIncrement = 3*np.pi / 2 * len(obs)
+
+        baseIndex = octantN - self.WALL_OFFSET
+        rightSide = WallFollowingPlannerAngle.getCoordinates(obs[baseIndex], WallFollowingPlannerAngle.index2Angle(baseIndex, len(obs)-1, -np.pi/4, 5*np.pi/4))
+        rightSideOffset: npt.NDArray[np.int_] = WallFollowingPlannerAngle.getCoordinates(obs[octantN + self.WALL_OFFSET], WallFollowingPlannerAngle.index2Angle(octantN + self.WALL_OFFSET, len(obs)-1, -np.pi/4, 5*np.pi/4))
+        wallDirection: npt.NDArray[np.int_]= rightSideOffset - rightSide
+        wallDistance = np.linalg.norm(np.cross(wallDirection, -rightSide))/np.linalg.norm(wallDirection)
+
+        control = self.pid(float(wallDistance))
+        if control is None: control = 0
+        print("\r\x1b[2K" + f"{wallDistance:.2f}", end="")
+
+        speedInterpolation = 2*abs(control)/np.pi
+        return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+
 
 class LongestReachablePathPlanner:
     MAX_SPEED = 6
