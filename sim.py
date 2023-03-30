@@ -1,5 +1,6 @@
 import gym
 import numpy as np
+import pyglet
 import planners
 import math
 import keyboard
@@ -19,6 +20,12 @@ racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), ma
 obs, step_reward, done, info = racecar_env.reset(poses=np.array([[0., 0., math.pi/2]]))
 planner = plannerModel()
 defaultPlanner = planners.KeyboardPlanner()
+
+# rendering callbacks
+def renderCallback(renderer):
+    planner.render(racecar_env, renderer)
+
+racecar_env.add_render_callback(renderCallback)
 
 # simulation loop
 lap_time = 0.

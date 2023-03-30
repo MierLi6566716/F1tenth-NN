@@ -1,6 +1,8 @@
 import numpy as np
 import numpy.typing as npt
 from simple_pid.PID import PID
+import pyglet
+from pyglet import shapes
 import gym
 from time import time
 import keyboard
@@ -86,53 +88,124 @@ class WallFollowingPlannerDistance:
         speedInterpolation = 2*abs(control)/np.pi
         return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
-first = True
 class WallFollowingPointFollow:
-    WALL_OFFSET = 400
-    WALL_LENGTH = 35
+    WALL_OFFSET = 300
+    WALL_LENGTH = 20
     TARGET_DISTANCE = 1
-    GAP_THRESHOLD = 6
-    MAX_SPEED = 8
-    MIN_SPEED = 3
+    GAP_THRESHOLD = 3
+    MAX_SPEED = 9
+    MIN_SPEED = 2
 
     def __init__(self):
         self.CurrentWallDirection = None
         self.TargetOffset = None
+        self.LineVertexList = None
+        self.PointVertexList = None
 
     def plan(self, obs):
-        global first
 
-        # Get direction towards closest wall
-        minI = np.argmin(obs[:len(obs)//2-self.WALL_OFFSET - self.WALL_LENGTH])
+        # Determine if we should follow left or right wall
+        minI = np.argmin(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
+        maxI = np.argmax(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
+        self.NearestPoint = getPoint(obs, minI)
+        self.FurthestPoint = getPoint(obs, maxI)
+        right = True # Follow right wall if True, left wall if False
+        if obs[maxI] - obs[np.clip(maxI - 10, 0, len(obs) - 1)] > obs[maxI] - obs[np.clip(maxI + 10, 0, len(obs) - 1)]:
+            right = False
 
-        # Get wall up ahead
-        p0: npt.NDArray[np.float_]  = getPoint(obs, minI + self.WALL_OFFSET)
-        p1: npt.NDArray[np.float_]  = getPoint(obs, minI + self.WALL_OFFSET + self.WALL_LENGTH)
-        gapDistance = abs(obs[minI + self.WALL_OFFSET] - obs[minI + self.WALL_OFFSET + self.WALL_LENGTH])
+        # Get wall look ahead
+        wallI = None
+        if right:
+            wallI = np.argmin(obs[:len(obs)//2])
+            wallI = 180
+        else:
+            wallI = np.argmin(obs[len(obs)//2:]) + len(obs)//2
+            wallI = 900
+        wallOffsetIndexDir = 1 if right else -1
+        p0Index = wallI + wallOffsetIndexDir*(self.WALL_OFFSET)
+        p1Index = wallI + wallOffsetIndexDir*(self.WALL_OFFSET + self.WALL_LENGTH)
+        self.WallPoint = getPoint(obs, wallI)
+        self.p0: npt.NDArray[np.float_]  = getPoint(obs, p0Index)
+        self.p1: npt.NDArray[np.float_]  = getPoint(obs, p1Index)
+        gapDistance = abs(obs[p0Index] - obs[p1Index])
 
         if gapDistance < self.GAP_THRESHOLD or self.CurrentWallDirection is None:
-            self.CurrentWallDirection = p1 - p0
+            self.CurrentWallDirection = wallOffsetIndexDir*(self.p1 - self.p0)
             self.CurrentWallDirection = self.CurrentWallDirection / np.linalg.norm(self.CurrentWallDirection)
         else:
-            print("keeping same wall direction")
+            print(gapDistance)
 
         wallNormal: npt.NDArray[np.float_]  = np.array([-self.CurrentWallDirection[1], self.CurrentWallDirection[0]])
 
-        targetPoint = None
         if gapDistance < self.GAP_THRESHOLD or self.TargetOffset is None:
-            targetPoint = .5*p0 + .5*p1 + self.TARGET_DISTANCE*wallNormal
-            self.TargetOffset = targetPoint - p0
+            self.TargetPoint = .5*self.p0 + .5*self.p1 + self.TARGET_DISTANCE*wallNormal
+            self.TargetOffset = self.TargetPoint - self.p0
         else:
-            targetPoint = p0 + self.TargetOffset
-        if first:
-            print(p0, p1, self.CurrentWallDirection, obs[minI], targetPoint)
+            self.TargetPoint = self.p0 + self.TargetOffset
 
         # Deterimine controls to reach target point
-        angle = np.arctan2(-targetPoint[0], targetPoint[1])
+        angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
         speedInterpolation = 2*abs(angle)/np.pi
 
         first = False
         return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+
+    def render(self, env, renderer):
+        carPos = 50 * np.array([env.poses_x[0], env.poses_y[0]])
+        y = polar2Rect(1, env.poses_theta[0])
+        x = np.array([y[1], -y[0]])
+        carRot = np.column_stack([x, y])
+        p0 = carPos + 50*carRot.dot(self.p0)
+        p1 = carPos + 50*carRot.dot(self.p1)
+        pMiddle = .5*p0 + .5*p1
+        nearestPoint = carPos + 50*carRot.dot(self.NearestPoint)
+        furthestPoint = carPos + 50*carRot.dot(self.FurthestPoint)
+        wallPoint = carPos + 50*carRot.dot(self.WallPoint)
+        targetPoint = carPos + 50*carRot.dot(self.TargetPoint)
+
+        lineVertices = (
+            carPos[0], carPos[1], p0[0], p0[1],
+            carPos[0], carPos[1], p1[0], p1[1],
+            carPos[0], carPos[1], wallPoint[0], wallPoint[1],
+            p0[0], p0[1], p1[0], p1[1],
+            pMiddle[0], pMiddle[1], targetPoint[0], targetPoint[1],
+            carPos[0], carPos[1], furthestPoint[0], furthestPoint[1],
+        )
+        lineColors = (
+            255, 255, 255,
+            255, 255, 255,
+            255, 255, 255,
+            255, 255, 255,
+            255, 255, 255,
+            255, 255, 255,
+            0, 255, 0,
+            0, 255, 0,
+            0, 255, 0,
+            0, 255, 0,
+            255, 0, 0,
+            255, 0, 0,
+        )
+
+        pointSize = 4
+        points = [targetPoint]
+        pointVertices = []
+        for point in points:
+            pointVertices.extend([
+                targetPoint[0] - pointSize, targetPoint[1] + pointSize,
+                targetPoint[0] + pointSize, targetPoint[1] + pointSize,
+                targetPoint[0] + pointSize, targetPoint[1] - pointSize,
+                targetPoint[0] - pointSize, targetPoint[1] - pointSize,
+             ])
+
+        if self.LineVertexList:
+            self.LineVertexList.vertices = lineVertices
+        else:
+            self.LineVertexList = renderer.batch.add(len(lineVertices)//2, pyglet.gl.GL_LINES, None, ('v2f', lineVertices), ('c3B', lineColors))
+
+        if self.PointVertexList:
+            self.PointVertexList.vertices = pointVertices
+        else:
+            self.PointVertexList = renderer.batch.add(4, pyglet.gl.GL_QUADS, None, ('v2f', pointVertices), ('c3B', (0, 255, 0)*4))
 
 
 class LongestReachablePathPlanner:
