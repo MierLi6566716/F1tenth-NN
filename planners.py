@@ -110,6 +110,7 @@ class WallFollowingPointFollow:
         self.NearestPoint = getPoint(obs, minI)
         self.FurthestPoint = getPoint(obs, maxI)
         right = True # Follow right wall if True, left wall if False
+
         if obs[maxI] - obs[np.clip(maxI - 10, 0, len(obs) - 1)] > obs[maxI] - obs[np.clip(maxI + 10, 0, len(obs) - 1)]:
             right = False
 
@@ -283,6 +284,8 @@ class LongestReachablePathPlanner:
         if control is None: control = angle
         speedInterpolation = 2*abs(control)/np.pi
         return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+    def render(self):
+        pass
 
 class GapFollower:
 

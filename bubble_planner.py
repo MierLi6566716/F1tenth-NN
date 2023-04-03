@@ -1,5 +1,6 @@
 import math
 import numpy as np
+import planners
 
 class Bubble:
     steering_command = 0
@@ -14,7 +15,7 @@ class Bubble:
         lidar_data = obs
         obstacles = []
         for i, distance in enumerate(lidar_data):
-            angle = math.radians(i / 4)  # convert LIDAR angle to radians
+            angle = planners.index2Angle(i)
             if distance <= radius:
                 print("Obstacle at: " + str(angle*180/math.pi))
                 obstacles.append((angle, distance))  # add obstacle location and distance to list
