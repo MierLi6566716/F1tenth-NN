@@ -9,9 +9,9 @@ import yaml
 import os
 import bubble_planner
 
-numCars = 2
-positions = [[0., 0., math.pi/2], [0.8, -5, math.pi/2]]
-plannerModels = [planners.GapFollower, planners.WallFollowingPointFollow] # planners.WallFollowingPointFollow
+numCars = 1
+positions = [[0., 0., math.pi/2]]
+plannerModels = [planners.WallFollowingPointFollow]
 mapName = "TRACK_1"
 mapExt = "png"
 
@@ -28,8 +28,8 @@ defaultPlanner = planners.KeyboardPlanner()
 
 # rendering callbacks
 def renderCallback(renderer):
-    pass
-    # planner.render(racecar_env, renderer)
+    for initializedPlanner in initializedPlanners:
+        initializedPlanner.render(racecar_env, renderer)
 
 racecar_env.add_render_callback(renderCallback)
 
@@ -43,12 +43,12 @@ while not done:
     # get action based on the observation
     actions = []
     for i in range(numCars):
-        actions.append(initializedPlanners[i].plan(obs['scans'][i]))
-    # if keyboard.is_pressed("space"):
-    #     actions.append(defaultPlanner.plan(obs['scans'][0]))
-    #     planner.plan(obs['scans'][0])
-    # else:
-    #     actions.append(planner.plan(obs['scans'][0]))
+        if keyboard.is_pressed("space"):
+            actions.append(defaultPlanner.plan(obs['scans'][i]))
+            initializedPlanners[i].plan(obs['scans'][i])
+        else:
+            actions.append(initializedPlanners[i].plan(obs['scans'][i]))
+
     # print("\r\x1b[2K" + f"Speed: {actions[0][1]}, Angle: {math.degrees(actions[0][0])}", end="")
 
     # stepping through the environment

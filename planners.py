@@ -91,8 +91,10 @@ class WallFollowingPlannerDistance:
 class WallFollowingPointFollow:
     WALL_OFFSET = 300
     WALL_LENGTH = 20
-    TARGET_DISTANCE = 1
-    GAP_THRESHOLD = 3
+    TARGET_DISTANCE = 0.8
+
+    WALL_FOLLOWING_THRESHOLD = 5 # Wall follow if closest disparity is farther than this
+    DISPARITY_THRESHOLD = 3 # Flag a difference as a disparity if greater than this
     MAX_SPEED = 9
     MIN_SPEED = 2
 
@@ -102,17 +104,43 @@ class WallFollowingPointFollow:
         self.LineVertexList = None
         self.PointVertexList = None
 
+        # Temporary
+        self.Mode = 0 # 0 is wall following, 1 is gap following
+        self.GapFollower = GapFollower()
+
     def plan(self, obs):
 
-        # Determine if we should follow left or right wall
+        # Find disparities
+        deltas = obs[1:] - obs[:-1]
+
+        # For any disparity, keep track of the index of the smaller reading
+        # Left disparity means large difference with the next element in the array (counter clockwise)
+        # Right disparity means large difference with the previous element in the array (clockwise)
+        leftDisparities = np.argwhere(deltas > self.DISPARITY_THRESHOLD).flatten()
+        rightDisparities = (np.argwhere(deltas < -self.DISPARITY_THRESHOLD) + 1).flatten()
+        closestLeftDisparity = min(leftDisparities, key=lambda i:obs[i], default=None)
+        closestRightDisparity = min(rightDisparities, key=lambda i:obs[i], default=None)
+        disparityDistance = float('inf')
+        right = True
+        if closestLeftDisparity is not None:
+            disparityDistance = obs[closestLeftDisparity]
+            right = False
+        if closestRightDisparity is not None and obs[closestRightDisparity] < disparityDistance:
+            disparityDistance = obs[closestRightDisparity]
+            right = True
+
         minI = np.argmin(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
         maxI = np.argmax(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
         self.NearestPoint = getPoint(obs, minI)
         self.FurthestPoint = getPoint(obs, maxI)
-        right = True # Follow right wall if True, left wall if False
 
-        if obs[maxI] - obs[np.clip(maxI - 10, 0, len(obs) - 1)] > obs[maxI] - obs[np.clip(maxI + 10, 0, len(obs) - 1)]:
-            right = False
+        if disparityDistance <= self.WALL_FOLLOWING_THRESHOLD:
+            print("\r\x1b[2Kgap follow", end="")
+            # Temporary lazy shortcut just to test switching planner during turns
+            self.Mode = 1
+            return self.GapFollower.plan(obs)
+        self.Mode = 0
+        print("\r\x1b[2Kwall follow", end="")
 
         # Get wall look ahead
         wallI = None
@@ -130,15 +158,13 @@ class WallFollowingPointFollow:
         self.p1: npt.NDArray[np.float_]  = getPoint(obs, p1Index)
         gapDistance = abs(obs[p0Index] - obs[p1Index])
 
-        if gapDistance < self.GAP_THRESHOLD or self.CurrentWallDirection is None:
+        if gapDistance < self.DISPARITY_THRESHOLD or self.CurrentWallDirection is None:
             self.CurrentWallDirection = wallOffsetIndexDir*(self.p1 - self.p0)
             self.CurrentWallDirection = self.CurrentWallDirection / np.linalg.norm(self.CurrentWallDirection)
-        else:
-            print(gapDistance)
 
         wallNormal: npt.NDArray[np.float_]  = np.array([-self.CurrentWallDirection[1], self.CurrentWallDirection[0]])
 
-        if gapDistance < self.GAP_THRESHOLD or self.TargetOffset is None:
+        if gapDistance < self.DISPARITY_THRESHOLD or self.TargetOffset is None:
             self.TargetPoint = .5*self.p0 + .5*self.p1 + self.TARGET_DISTANCE*wallNormal
             self.TargetOffset = self.TargetPoint - self.p0
         else:
@@ -148,10 +174,10 @@ class WallFollowingPointFollow:
         angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
         speedInterpolation = 2*abs(angle)/np.pi
 
-        first = False
         return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
     def render(self, env, renderer):
+        if self.Mode == 1: return
         carPos = 50 * np.array([env.poses_x[0], env.poses_y[0]])
         y = polar2Rect(1, env.poses_theta[0])
         x = np.array([y[1], -y[0]])
