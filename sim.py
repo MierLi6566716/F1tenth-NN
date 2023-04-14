@@ -10,7 +10,7 @@ import os
 import bubble_planner
 
 numCars = 1
-positions = [[0., 0., math.pi/2]]
+positions = [[0.8, -0, math.pi/2]]
 plannerModels = [planners.WallFollowingPointFollow]
 mapName = "TRACK_1"
 mapExt = "png"
@@ -40,6 +40,8 @@ nSteps = 0
 
 # loops when env not done
 while not done:
+    if keyboard.is_pressed("space"):
+        continue
     # get action based on the observation
     actions = []
     for i in range(numCars):

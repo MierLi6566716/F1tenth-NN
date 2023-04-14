@@ -91,22 +91,30 @@ class WallFollowingPlannerDistance:
 class WallFollowingPointFollow:
     WALL_OFFSET = 300
     WALL_LENGTH = 20
-    TARGET_DISTANCE = 0.8
+    TARGET_DISTANCE = 0.6
+    WALL_FOLLOWING_THRESHOLD = 6 # Wall follow if closest disparity is farther than this
 
-    WALL_FOLLOWING_THRESHOLD = 5 # Wall follow if closest disparity is farther than this
-    DISPARITY_THRESHOLD = 3 # Flag a difference as a disparity if greater than this
-    MAX_SPEED = 9
-    MIN_SPEED = 2
+    CAR_WIDTH = 0.31 + 0.2
+    DISPARITY_THRESHOLD = 1.5 # Flag a difference as a disparity if greater than this
+    WALL_DISTANCE_OVERRIDE = 0.2 # Override disparity extender with 0 steering angle if wall is closer than this
+
+    E_STOP_DIST = 0.5 # Try and completely stop if forward distance is less than this
+    MIN_DIST = 1 # Go at min speed at this distance
+    MAX_DIST = 20 # Go at max speed at this distance
+
+    MAX_SPEED = 10
+    MIN_SPEED = 6
 
     def __init__(self):
+        self.TargetPoint = None
         self.CurrentWallDirection = None
         self.TargetOffset = None
         self.LineVertexList = None
         self.PointVertexList = None
+        self.FollowingRight = True
 
         # Temporary
         self.Mode = 0 # 0 is wall following, 1 is gap following
-        self.GapFollower = GapFollower()
 
     def plan(self, obs):
 
@@ -118,16 +126,17 @@ class WallFollowingPointFollow:
         # Right disparity means large difference with the previous element in the array (clockwise)
         leftDisparities = np.argwhere(deltas > self.DISPARITY_THRESHOLD).flatten()
         rightDisparities = (np.argwhere(deltas < -self.DISPARITY_THRESHOLD) + 1).flatten()
-        closestLeftDisparity = min(leftDisparities, key=lambda i:obs[i], default=None)
-        closestRightDisparity = min(rightDisparities, key=lambda i:obs[i], default=None)
+        closestLeftDisparity = min(leftDisparities, key=lambda i:obs[i] if len(obs)//6 <= len(obs) < 5*len(obs)//6 else float('inf'), default=None)
+        closestRightDisparity = min(rightDisparities, key=lambda i:obs[i] if len(obs)//6 <= len(obs) < 5*len(obs)//6 else float('inf'), default=None)
         disparityDistance = float('inf')
-        right = True
         if closestLeftDisparity is not None:
             disparityDistance = obs[closestLeftDisparity]
-            right = False
+            print(f"Closest left disparity: {disparityDistance}")
+            self.FollowingRight = False
         if closestRightDisparity is not None and obs[closestRightDisparity] < disparityDistance:
             disparityDistance = obs[closestRightDisparity]
-            right = True
+            print(f"Closest right disparity: {disparityDistance}")
+            self.FollowingRight = True
 
         minI = np.argmin(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
         maxI = np.argmax(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
@@ -135,22 +144,78 @@ class WallFollowingPointFollow:
         self.FurthestPoint = getPoint(obs, maxI)
 
         if disparityDistance <= self.WALL_FOLLOWING_THRESHOLD:
-            print("\r\x1b[2Kgap follow", end="")
-            # Temporary lazy shortcut just to test switching planner during turns
+            print("\r\x1b[2Kdisparity extender", end="")
+            print(f"{len(rightDisparities)+len(leftDisparities)}")
             self.Mode = 1
-            return self.GapFollower.plan(obs)
+
+            # Extend left disparities
+            for disparityIndex in leftDisparities:
+                startPoint: npt.NDArray[np.float_] = getPoint(obs, disparityIndex)
+                smallerDistance = obs[disparityIndex]
+                i = disparityIndex
+                while True:
+                    i += 1
+                    obs[i] = min(obs[i], smallerDistance)
+                    # Calculate distance from starting point
+                    # Stop extending when distance exceeds half of car width
+                    d = np.linalg.norm(polar2Rect(smallerDistance, index2Angle(i)) - startPoint)
+                    if d >= self.CAR_WIDTH/2: break
+                    if i >= 1079:
+                        break
+
+            # Extend right disparities (TODO: extract the common logic between this and previous loop)
+            for disparityIndex in rightDisparities:
+                startPoint: npt.NDArray[np.float_] = getPoint(obs, disparityIndex)
+                smallerDistance = obs[disparityIndex]
+                i = disparityIndex
+                while True:
+                    i -= 1
+                    obs[i] = min(obs[i], smallerDistance)
+                    # Calculate distance from starting point
+                    # Stop extending when distance exceeds half of car width
+                    d = np.linalg.norm(polar2Rect(smallerDistance, index2Angle(i)) - startPoint)
+                    if d >= self.CAR_WIDTH/2: break
+                    if i <= 0:
+                        break
+
+            # Steer towards longest gap
+            steeringAngle = index2Angle(np.argmax(obs[len(obs)//6:5*len(obs)//6]) + len(obs)//6) - np.pi/2
+            # speedInterpolation = 2*abs(steeringAngle)/np.pi
+            # speed = self.MIN_SPEED + speedInterpolation*(self.MAX_SPEED - self.MIN_SPEED)
+
+            speed = 0
+            forwardDistance = obs[len(obs)//2]
+            if self.E_STOP_DIST <= forwardDistance < self.MIN_DIST:
+                speed = self.MIN_SPEED
+            elif  self.MIN_DIST <= forwardDistance <= self.MAX_DIST:
+                interpolation = (forwardDistance - self.MIN_DIST)/self.MAX_DIST
+                speed = self.MIN_SPEED + interpolation*(self.MAX_SPEED - self.MIN_SPEED)
+            elif forwardDistance > self.MAX_DIST:
+                speed = self.MAX_SPEED
+
+            # If there is a wall close to the rear of the car in the direction of the steering, go straight instead
+            # (Keep speed that was calculated)
+            if steeringAngle >= 0:
+                if min(obs[4*len(obs)//6:]) < self.WALL_DISTANCE_OVERRIDE:
+                    steeringAngle = 0
+            elif steeringAngle < 0:
+                if min(obs[:2*len(obs)//6]) < self.WALL_DISTANCE_OVERRIDE:
+                    steeringAngle = 0
+
+            return [steeringAngle, speed]
+            
         self.Mode = 0
         print("\r\x1b[2Kwall follow", end="")
 
         # Get wall look ahead
         wallI = None
-        if right:
+        if self.FollowingRight:
             wallI = np.argmin(obs[:len(obs)//2])
-            wallI = 180
+            #wallI = 180
         else:
             wallI = np.argmin(obs[len(obs)//2:]) + len(obs)//2
-            wallI = 900
-        wallOffsetIndexDir = 1 if right else -1
+            #wallI = 900
+        wallOffsetIndexDir = 1 if self.FollowingRight else -1
         p0Index = wallI + wallOffsetIndexDir*(self.WALL_OFFSET)
         p1Index = wallI + wallOffsetIndexDir*(self.WALL_OFFSET + self.WALL_LENGTH)
         self.WallPoint = getPoint(obs, wallI)
@@ -158,23 +223,33 @@ class WallFollowingPointFollow:
         self.p1: npt.NDArray[np.float_]  = getPoint(obs, p1Index)
         gapDistance = abs(obs[p0Index] - obs[p1Index])
 
-        if gapDistance < self.DISPARITY_THRESHOLD or self.CurrentWallDirection is None:
+        if gapDistance < 100 or self.CurrentWallDirection is None:
             self.CurrentWallDirection = wallOffsetIndexDir*(self.p1 - self.p0)
             self.CurrentWallDirection = self.CurrentWallDirection / np.linalg.norm(self.CurrentWallDirection)
 
         wallNormal: npt.NDArray[np.float_]  = np.array([-self.CurrentWallDirection[1], self.CurrentWallDirection[0]])
 
-        if gapDistance < self.DISPARITY_THRESHOLD or self.TargetOffset is None:
-            self.TargetPoint = .5*self.p0 + .5*self.p1 + self.TARGET_DISTANCE*wallNormal
+        if gapDistance < 100 or self.TargetOffset is None:
+            newTargetPoint = .5*self.p0 + .5*self.p1 + self.TARGET_DISTANCE*wallNormal
+            self.TargetPoint = newTargetPoint
             self.TargetOffset = self.TargetPoint - self.p0
         else:
-            self.TargetPoint = self.p0 + self.TargetOffset
+            #self.TargetPoint = self.p0 + self.TargetOffset
+            print("h")
 
         # Deterimine controls to reach target point
         angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
-        speedInterpolation = 2*abs(angle)/np.pi
+        speed = 0
+        forwardDistance = obs[len(obs)//2]
+        if self.E_STOP_DIST <= forwardDistance < self.MIN_DIST:
+            speed = self.MIN_SPEED
+        elif  self.MIN_DIST <= forwardDistance <= self.MAX_DIST:
+            interpolation = (forwardDistance - self.MIN_DIST)/self.MAX_DIST
+            speed = self.MIN_SPEED + interpolation*(self.MAX_SPEED - self.MIN_SPEED)
+        elif forwardDistance > self.MAX_DIST:
+            speed = self.MAX_SPEED
 
-        return [angle, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+        return [angle, speed]
 
     def render(self, env, renderer):
         if self.Mode == 1: return
@@ -213,7 +288,7 @@ class WallFollowingPointFollow:
             255, 0, 0,
         )
 
-        pointSize = 4
+        pointSize = 2
         points = [targetPoint]
         pointVertices = []
         for point in points:
