@@ -1,18 +1,16 @@
 import math
 import numpy as np
 import numpy.typing as npt
-import pyglet
-import rospy
+import rclpy
 import threading
-import time
-from ac_msgs.msg import drive_params
+from ac_msgs.msg import DriveParams
 from sensor_msgs.msg import LaserScan
 
 def stop_car():
     print("Stopping car.")
-    pub = rospy.Publisher('drive_parameters', drive_params, queue_size=5)
+    pub = rclpy.create_publisher(DriveParams, 'drive_parameters', 5)
     for i in range(50):
-        msg = drive_params()
+        msg = DriveParams()
         msg.angle = 0.5
         msg.velocity = 0.0
         pub.publish(msg)
@@ -120,25 +118,24 @@ class DisparityWallFollow(object):
         # This field will hold the number of LIDAR samples per degree.
         # Initialized when we first get some LIDAR scan data.
         self.samples_per_degree = 0
-        self.pub_drive_param = rospy.Publisher('drive_parameters',
-            drive_params, queue_size=5)
+        self.pub_drive_param = rclpy.create_publisher(DriveParams, 'drive_parameters', 5)
         
     def run(self):
         """ Starts running the car until we want it to stop! """
-        rospy.Subscriber('scan', LaserScan, self.lidar_callback)
-        rospy.spin()
-        # rospy.spin() will run until Ctrl+C or something similar causes it to
-        # return. So, at this point we know the script should exit.
+        self.sub = self.create_subscription(LaserScan, 'scan', self.lidar_callback)
+        while rclpy.ok():
+            rclpy.spin_once(self)
+        # rclpy.ok() will return False when Ctrl+C or something similar is pressed.
+        # So, at this point we know the script should exit.
         self.should_stop = True
         # Try, with a timeout, to acquire the lock and block the other threads.
         got_lock = False
         for i in range(10):
-            got_lock = self.lock.acquire(False)
+            got_lock = self.lock.acquire(timeout_sec=0.05)
             if got_lock:
                 break
-            time.sleep(0.05)
         self.pub_drive_param.publish(0, 0)
-        self.pub_drive_param.unregister()
+        self.pub_drive_param.destroy()
         if got_lock:
             self.lock.release()
 
@@ -315,7 +312,7 @@ class DisparityWallFollow(object):
         #target_angle = self.adjust_angle_for_car_side(target_angle)
         #desired_speed = self.duty_cycle_from_distance(forward_distance)
         steering_percentage = self.degrees_to_steering_percentage(angle)
-        msg = drive_params()
+        msg = DriveParams()
         msg.angle = steering_percentage
         msg.velocity = speed
         self.pub_drive_param.publish(msg)
@@ -336,12 +333,16 @@ def lidar_callback(data):
         d = distances[i]
 
 def measure_lidar():
-    rospy.init_node('de2', anonymous=True)
-    rospy.Subscriber('scan', LaserScan, lidar_callback)
-    rospy.spin()
+    rclpy.init(args=None)
+    node = rclpy.create_node('de2', namespace='', anonymous=True)
+    subscription = node.create_subscription(LaserScan, 'scan', lidar_callback, 10)
+    subscription  # prevent unused variable warning
+    rclpy.spin(node)
+    rclpy.shutdown()
 
 def run_main():
-    rospy.init_node('disparity_extender', anonymous=True)
+    rclpy.init(args=None)
+    rclpy.init_node('disparity_extender', anonymous=True)
     controller = DisparityWallFollow()
     controller.run()
 
