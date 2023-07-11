@@ -92,31 +92,65 @@ class WallFollowingPointFollow:
     WALL_OFFSET = 300
     WALL_LENGTH = 20
     TARGET_DISTANCE = 0.6
-    WALL_FOLLOWING_THRESHOLD = 6 # Wall follow if closest disparity is farther than this
+    WALL_FOLLOWING_THRESHOLD = 8 # Wall follow if closest disparity is farther than this
 
     CAR_WIDTH = 0.31 + 0.2
-    DISPARITY_THRESHOLD = 1.5 # Flag a difference as a disparity if greater than this
+    DISPARITY_THRESHOLD = 3 # Flag a difference as a disparity if greater than this
     WALL_DISTANCE_OVERRIDE = 0.2 # Override disparity extender with 0 steering angle if wall is closer than this
 
     E_STOP_DIST = 0.5 # Try and completely stop if forward distance is less than this
     MIN_DIST = 1 # Go at min speed at this distance
     MAX_DIST = 20 # Go at max speed at this distance
 
-    MAX_SPEED = 10
-    MIN_SPEED = 6
+    MAX_SPEED = 6
+    MIN_SPEED = 1
 
     def __init__(self):
+
+        # General state variables
+        self.CurrentObs = None
+        self.LeftDisparities = np.empty(0)
+        self.RightDisparities = np.empty(0)
+
+        # Wall following state variables
         self.TargetPoint = None
         self.CurrentWallDirection = None
         self.TargetOffset = None
-        self.LineVertexList = None
-        self.PointVertexList = None
         self.FollowingRight = True
+
+        self.WallFollowingShapes = {}
+        self.DisparityShapes = {}
+        self.ShapesInitialized = False
 
         # Temporary
         self.Mode = 0 # 0 is wall following, 1 is gap following
 
+    def initShapes(self, renderer):
+        self.ShapesInitialized = True
+
+        self.WallFollowingShapes["P0"] = shapes.Circle(0, 0, 2, color=(0,255,0), batch=renderer.batch)
+        self.WallFollowingShapes["P1"] = shapes.Circle(0, 0, 2, color=(0,255,0), batch=renderer.batch)
+        self.WallFollowingShapes["WallPoint"] = shapes.Circle(0, 0, 2, color=(255,255,255), batch=renderer.batch)
+        self.WallFollowingShapes["TargetPoint"] = shapes.Circle(0, 0, 2, color=(0,255,0), batch=renderer.batch)
+
+        self.WallFollowingShapes["P0P1Line"] = shapes.Line(0, 0, 0, 0, 1, color=(0, 255, 0), batch=renderer.batch)
+        self.WallFollowingShapes["TargetPointLine"] = shapes.Line(0, 0, 0, 0, 1, color=(0, 255, 0), batch=renderer.batch)
+        self.WallFollowingShapes["WallLine"] = shapes.Line(0, 0, 0, 0, 1, color=(0, 255, 0), batch=renderer.batch)
+
+        self.DisparityShapes["Tris"] = []
+        self.DisparityShapes["Points"] = []
+        self.DisparityShapes["Lines"] = []
+        for _ in range(20):
+            tri = shapes.Triangle(0, 0, 0, 0, 0, 0, color=(255, 0, 0), batch=renderer.batch)
+            tri.opacity = 64
+            line = shapes.Line(0, 0, 0, 0, color=(255, 0, 0), batch=renderer.batch)
+            point = shapes.Circle(0, 0, 3, color=(255, 255, 255), batch=renderer.batch)
+            self.DisparityShapes["Tris"].append(tri)
+            self.DisparityShapes["Points"].append(point)
+            self.DisparityShapes["Lines"].append(line)
+
     def plan(self, obs):
+        self.CurrentObs = obs
 
         # Find disparities
         deltas = obs[1:] - obs[:-1]
@@ -124,32 +158,27 @@ class WallFollowingPointFollow:
         # For any disparity, keep track of the index of the smaller reading
         # Left disparity means large difference with the next element in the array (counter clockwise)
         # Right disparity means large difference with the previous element in the array (clockwise)
-        leftDisparities = np.argwhere(deltas > self.DISPARITY_THRESHOLD).flatten()
-        rightDisparities = (np.argwhere(deltas < -self.DISPARITY_THRESHOLD) + 1).flatten()
-        closestLeftDisparity = min(leftDisparities, key=lambda i:obs[i] if len(obs)//6 <= len(obs) < 5*len(obs)//6 else float('inf'), default=None)
-        closestRightDisparity = min(rightDisparities, key=lambda i:obs[i] if len(obs)//6 <= len(obs) < 5*len(obs)//6 else float('inf'), default=None)
+        self.LeftDisparities = np.argwhere(deltas > self.DISPARITY_THRESHOLD).flatten()
+        self.RightDisparities = (np.argwhere(deltas < -self.DISPARITY_THRESHOLD) + 1).flatten()
+        closestLeftDisparity = min(self.LeftDisparities, key=lambda i:obs[i] if len(obs)//6 <= len(obs) < 5*len(obs)//6 else float('inf'), default=None)
+        closestRightDisparity = min(self.RightDisparities, key=lambda i:obs[i] if len(obs)//6 <= len(obs) < 5*len(obs)//6 else float('inf'), default=None)
         disparityDistance = float('inf')
         if closestLeftDisparity is not None:
             disparityDistance = obs[closestLeftDisparity]
-            print(f"Closest left disparity: {disparityDistance}")
+            # print(f"Closest left disparity: {disparityDistance}")
             self.FollowingRight = False
         if closestRightDisparity is not None and obs[closestRightDisparity] < disparityDistance:
             disparityDistance = obs[closestRightDisparity]
-            print(f"Closest right disparity: {disparityDistance}")
+            # print(f"Closest right disparity: {disparityDistance}")
             self.FollowingRight = True
 
-        minI = np.argmin(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
-        maxI = np.argmax(obs[len(obs)//6:-len(obs)//6]) + len(obs)//6
-        self.NearestPoint = getPoint(obs, minI)
-        self.FurthestPoint = getPoint(obs, maxI)
-
         if disparityDistance <= self.WALL_FOLLOWING_THRESHOLD:
-            print("\r\x1b[2Kdisparity extender", end="")
-            print(f"{len(rightDisparities)+len(leftDisparities)}")
+            # print("\r\x1b[2Kdisparity extender", end="")
+            # print(f"{len(self.RightDisparities)+len(self.LeftDisparities)}")
             self.Mode = 1
 
             # Extend left disparities
-            for disparityIndex in leftDisparities:
+            for disparityIndex in self.LeftDisparities:
                 startPoint: npt.NDArray[np.float_] = getPoint(obs, disparityIndex)
                 smallerDistance = obs[disparityIndex]
                 i = disparityIndex
@@ -164,7 +193,7 @@ class WallFollowingPointFollow:
                         break
 
             # Extend right disparities (TODO: extract the common logic between this and previous loop)
-            for disparityIndex in rightDisparities:
+            for disparityIndex in self.RightDisparities:
                 startPoint: npt.NDArray[np.float_] = getPoint(obs, disparityIndex)
                 smallerDistance = obs[disparityIndex]
                 i = disparityIndex
@@ -180,18 +209,18 @@ class WallFollowingPointFollow:
 
             # Steer towards longest gap
             steeringAngle = index2Angle(np.argmax(obs[len(obs)//6:5*len(obs)//6]) + len(obs)//6) - np.pi/2
-            # speedInterpolation = 2*abs(steeringAngle)/np.pi
-            # speed = self.MIN_SPEED + speedInterpolation*(self.MAX_SPEED - self.MIN_SPEED)
+            speedInterpolation = 2*abs(steeringAngle)/np.pi
+            speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
 
-            speed = 0
-            forwardDistance = obs[len(obs)//2]
-            if self.E_STOP_DIST <= forwardDistance < self.MIN_DIST:
-                speed = self.MIN_SPEED
-            elif  self.MIN_DIST <= forwardDistance <= self.MAX_DIST:
-                interpolation = (forwardDistance - self.MIN_DIST)/self.MAX_DIST
-                speed = self.MIN_SPEED + interpolation*(self.MAX_SPEED - self.MIN_SPEED)
-            elif forwardDistance > self.MAX_DIST:
-                speed = self.MAX_SPEED
+            # speed = 0
+            # forwardDistance = obs[len(obs)//2]
+            # if self.E_STOP_DIST <= forwardDistance < self.MIN_DIST:
+            #     speed = self.MIN_SPEED
+            # elif  self.MIN_DIST <= forwardDistance <= self.MAX_DIST:
+            #     interpolation = (forwardDistance - self.MIN_DIST)/self.MAX_DIST
+            #     speed = self.MIN_SPEED + interpolation*(self.MAX_SPEED - self.MIN_SPEED)
+            # elif forwardDistance > self.MAX_DIST:
+            #     speed = self.MAX_SPEED
 
             # If there is a wall close to the rear of the car in the direction of the steering, go straight instead
             # (Keep speed that was calculated)
@@ -202,19 +231,19 @@ class WallFollowingPointFollow:
                 if min(obs[:2*len(obs)//6]) < self.WALL_DISTANCE_OVERRIDE:
                     steeringAngle = 0
 
-            return [steeringAngle, speed]
-            
+            return [steeringAngle/2, speed]
+
         self.Mode = 0
-        print("\r\x1b[2Kwall follow", end="")
+        # print("\r\x1b[2Kwall follow", end="")
 
         # Get wall look ahead
         wallI = None
         if self.FollowingRight:
             wallI = np.argmin(obs[:len(obs)//2])
-            #wallI = 180
+            wallI = 180
         else:
             wallI = np.argmin(obs[len(obs)//2:]) + len(obs)//2
-            #wallI = 900
+            wallI = 900
         wallOffsetIndexDir = 1 if self.FollowingRight else -1
         p0Index = wallI + wallOffsetIndexDir*(self.WALL_OFFSET)
         p1Index = wallI + wallOffsetIndexDir*(self.WALL_OFFSET + self.WALL_LENGTH)
@@ -239,76 +268,104 @@ class WallFollowingPointFollow:
 
         # Deterimine controls to reach target point
         angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
-        speed = 0
-        forwardDistance = obs[len(obs)//2]
-        if self.E_STOP_DIST <= forwardDistance < self.MIN_DIST:
-            speed = self.MIN_SPEED
-        elif  self.MIN_DIST <= forwardDistance <= self.MAX_DIST:
-            interpolation = (forwardDistance - self.MIN_DIST)/self.MAX_DIST
-            speed = self.MIN_SPEED + interpolation*(self.MAX_SPEED - self.MIN_SPEED)
-        elif forwardDistance > self.MAX_DIST:
-            speed = self.MAX_SPEED
+        speedInterpolation = 2*abs(angle)/np.pi
+        speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
+        # speed = 0
+        # forwardDistance = obs[len(obs)//2]
+        # if self.E_STOP_DIST <= forwardDistance < self.MIN_DIST:
+        #     speed = self.MIN_SPEED
+        # elif  self.MIN_DIST <= forwardDistance <= self.MAX_DIST:
+        #     interpolation = (forwardDistance - self.MIN_DIST)/self.MAX_DIST
+        #     speed = self.MIN_SPEED + interpolation*(self.MAX_SPEED - self.MIN_SPEED)
+        # elif forwardDistance > self.MAX_DIST:
+        #     speed = self.MAX_SPEED
 
-        return [angle, speed]
+        return [angle/2, speed]
 
-    def render(self, env, renderer):
-        if self.Mode == 1: return
-        carPos = 50 * np.array([env.poses_x[0], env.poses_y[0]])
-        y = polar2Rect(1, env.poses_theta[0])
+    def render(self, env, renderer, agentIndex):
+
+        # Position and rotation matrix of car
+        carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]]) 
+        y = polar2Rect(1, env.poses_theta[agentIndex])
         x = np.array([y[1], -y[0]])
         carRot = np.column_stack([x, y])
-        p0 = carPos + 50*carRot.dot(self.p0)
-        p1 = carPos + 50*carRot.dot(self.p1)
-        pMiddle = .5*p0 + .5*p1
-        nearestPoint = carPos + 50*carRot.dot(self.NearestPoint)
-        furthestPoint = carPos + 50*carRot.dot(self.FurthestPoint)
-        wallPoint = carPos + 50*carRot.dot(self.WallPoint)
-        targetPoint = carPos + 50*carRot.dot(self.TargetPoint)
 
-        lineVertices = (
-            carPos[0], carPos[1], p0[0], p0[1],
-            carPos[0], carPos[1], p1[0], p1[1],
-            carPos[0], carPos[1], wallPoint[0], wallPoint[1],
-            p0[0], p0[1], p1[0], p1[1],
-            pMiddle[0], pMiddle[1], targetPoint[0], targetPoint[1],
-            carPos[0], carPos[1], furthestPoint[0], furthestPoint[1],
-        )
-        lineColors = (
-            255, 255, 255,
-            255, 255, 255,
-            255, 255, 255,
-            255, 255, 255,
-            255, 255, 255,
-            255, 255, 255,
-            0, 255, 0,
-            0, 255, 0,
-            0, 255, 0,
-            0, 255, 0,
-            255, 0, 0,
-            255, 0, 0,
-        )
+        # Position disparity tris
+        for tri in self.DisparityShapes["Tris"]:
+            tri.visible = False
+        for point in self.DisparityShapes["Points"]:
+            point.visible = False
+        for line in self.DisparityShapes["Lines"]:
+            line.visible = False
+        currentTri = 0
+        currentPoint = 0
+        currentLine = 0
+        rightSideAngle = env.poses_theta[agentIndex] - np.pi/2
+        for i in self.LeftDisparities:
+            p0Angle = rightSideAngle + index2Angle(i)
+            p1Angle = rightSideAngle + index2Angle(i + 1)
+            p0 = carPos + 50*self.CurrentObs[i]*np.array([np.cos(p0Angle), np.sin(p0Angle)])
+            p1 = carPos + 50*self.CurrentObs[i + 1]*np.array([np.cos(p1Angle), np.sin(p1Angle)])
 
-        pointSize = 2
-        points = [targetPoint]
-        pointVertices = []
-        for point in points:
-            pointVertices.extend([
-                targetPoint[0] - pointSize, targetPoint[1] + pointSize,
-                targetPoint[0] + pointSize, targetPoint[1] + pointSize,
-                targetPoint[0] + pointSize, targetPoint[1] - pointSize,
-                targetPoint[0] - pointSize, targetPoint[1] - pointSize,
-             ])
+            self.DisparityShapes["Tris"][currentTri].position = (carPos[0], carPos[1], p0[0], p0[1], p1[0], p1[1])
+            self.DisparityShapes["Points"][currentPoint].position = (p0[0], p0[1])
+            self.DisparityShapes["Points"][currentPoint + 1].position = (p1[0], p1[1])
+            self.DisparityShapes["Lines"][currentLine].position = (carPos[0], carPos[1], p0[0], p0[1])
+            self.DisparityShapes["Lines"][currentLine + 1].position = (carPos[0], carPos[1], p1[0], p1[1])
 
-        if self.LineVertexList:
-            self.LineVertexList.vertices = lineVertices
-        else:
-            self.LineVertexList = renderer.batch.add(len(lineVertices)//2, pyglet.gl.GL_LINES, None, ('v2f', lineVertices), ('c3B', lineColors))
+            self.DisparityShapes["Tris"][currentTri].visible = True
+            self.DisparityShapes["Points"][currentPoint].visible = True
+            self.DisparityShapes["Points"][currentPoint + 1].visible = True
+            self.DisparityShapes["Lines"][currentLine].visible = True
+            self.DisparityShapes["Lines"][currentLine + 1].visible = True
 
-        if self.PointVertexList:
-            self.PointVertexList.vertices = pointVertices
-        else:
-            self.PointVertexList = renderer.batch.add(4, pyglet.gl.GL_QUADS, None, ('v2f', pointVertices), ('c3B', (0, 255, 0)*4))
+            currentTri += 1
+            currentPoint += 2
+            currentLine += 2
+            if currentTri >= len(self.DisparityShapes["Tris"]): break
+        for i in self.RightDisparities:
+            p0Angle = rightSideAngle + index2Angle(i)
+            p1Angle = rightSideAngle + index2Angle(i - 1)
+            p0 = carPos + 50*self.CurrentObs[i]*np.array([np.cos(p0Angle), np.sin(p0Angle)])
+            p1 = carPos + 50*self.CurrentObs[i - 1]*np.array([np.cos(p1Angle), np.sin(p1Angle)])
 
+            self.DisparityShapes["Tris"][currentTri].position = (carPos[0], carPos[1], p0[0], p0[1], p1[0], p1[1])
+            self.DisparityShapes["Points"][currentPoint].position = (p0[0], p0[1])
+            self.DisparityShapes["Points"][currentPoint + 1].position = (p1[0], p1[1])
+            self.DisparityShapes["Lines"][currentLine].position = (carPos[0], carPos[1], p0[0], p0[1])
+            self.DisparityShapes["Lines"][currentLine + 1].position = (carPos[0], carPos[1], p1[0], p1[1])
+
+            self.DisparityShapes["Tris"][currentTri].visible = True
+            self.DisparityShapes["Points"][currentPoint].visible = True
+            self.DisparityShapes["Points"][currentPoint + 1].visible = True
+            self.DisparityShapes["Lines"][currentLine].visible = True
+            self.DisparityShapes["Lines"][currentLine + 1].visible = True
+
+            currentTri += 1
+            currentPoint += 2
+            currentLine += 2
+            if currentTri >= len(self.DisparityShapes["Tris"]): break
+
+        if self.Mode == 0:
+            p0 = carPos + 50*carRot.dot(self.p0)
+            p1 = carPos + 50*carRot.dot(self.p1)
+            pMiddle = .5*p0 + .5*p1
+            wallPoint = carPos + 50*carRot.dot(self.WallPoint)
+            targetPoint = carPos + 50*carRot.dot(self.TargetPoint)
+
+            for _, shape in self.WallFollowingShapes.items():
+                shape.visible = True
+            self.WallFollowingShapes["P0"].position = (p0[0], p0[1])
+            self.WallFollowingShapes["P1"].position = (p1[0], p1[1])
+            self.WallFollowingShapes["WallPoint"].position = (wallPoint[0], wallPoint[1])
+            self.WallFollowingShapes["TargetPoint"].position = (targetPoint[0], targetPoint[1])
+
+            self.WallFollowingShapes["P0P1Line"].position = (p0[0], p0[1], p1[0], p1[1])
+            self.WallFollowingShapes["TargetPointLine"].position = (pMiddle[0], pMiddle[1], targetPoint[0], targetPoint[1])
+            self.WallFollowingShapes["WallLine"].position = (carPos[0], carPos[1], wallPoint[0], wallPoint[1])
+        elif self.Mode == 1:
+            for _, shape in self.WallFollowingShapes.items():
+                shape.visible = False
 
 class LongestReachablePathPlanner:
     MAX_SPEED = 6

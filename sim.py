@@ -10,8 +10,8 @@ import os
 import bubble_planner
 
 numCars = 1
-positions = [[0.8, -0, math.pi/2]]
-plannerModels = [planners.WallFollowingPointFollow]
+positions = [[-1, 0, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
+plannerModels = [planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
 mapName = "TRACK_1"
 mapExt = "png"
 
@@ -28,8 +28,12 @@ defaultPlanner = planners.KeyboardPlanner()
 
 # rendering callbacks
 def renderCallback(renderer):
-    for initializedPlanner in initializedPlanners:
-        initializedPlanner.render(racecar_env, renderer)
+    if keyboard.is_pressed("space"): return
+    for i, initializedPlanner in enumerate(initializedPlanners[:numCars]):
+        if callable(getattr(initializedPlanner, "render", None)):
+            if not initializedPlanner.ShapesInitialized:
+                initializedPlanner.initShapes(renderer)
+            initializedPlanner.render(racecar_env, renderer, i)
 
 racecar_env.add_render_callback(renderCallback)
 
@@ -41,6 +45,7 @@ nSteps = 0
 # loops when env not done
 while not done:
     if keyboard.is_pressed("space"):
+        racecar_env.render(mode='human')
         continue
     # get action based on the observation
     actions = []
