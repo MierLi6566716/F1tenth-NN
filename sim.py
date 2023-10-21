@@ -26,7 +26,53 @@ for planner in plannerModels:
     initializedPlanners.append(planner())
 defaultPlanner = planners.KeyboardPlanner()
 
-# rendering callbacks
+# initialize LIDAR graph visual window
+graphWindow = pyglet.window.Window(480, 480)
+graphBatch = pyglet.graphics.Batch()
+
+axisPadding = 32
+graphViewPos = (20, 20) # bottom left corner of graph
+graphViewSize = (400, 400) # x y size of graph
+
+
+xAxis = pyglet.shapes.Line(0, 0, 0, 0, color=(255, 255, 255), batch=graphBatch)
+yAxis = pyglet.shapes.Line(0, 0, 0, 0, color=(255, 255, 255), batch=graphBatch)
+def updateAxes():
+    xAxis.position = (graphViewPos[0] + axisPadding, graphViewPos[1] + axisPadding, graphViewPos[0] + graphViewSize[0], graphViewPos[1] + axisPadding)
+    yAxis.position = (graphViewPos[0] + axisPadding, graphViewPos[1] + axisPadding, graphViewPos[0] + axisPadding, graphViewPos[1] + graphViewSize[1])
+updateAxes()
+
+obsPoints = []
+for _ in range(1080):
+    point = pyglet.shapes.Circle(10,10, 1, color=(255, 255, 255), batch=graphBatch)
+    point.visible = False
+    obsPoints.append(point)
+
+def updatePointPositions(points, data):
+    for i in range(0, len(points), 10):
+        point = points[i]
+        point.visible = True
+        xAlpha = (i + 1)/1080
+        x = xAlpha * (graphViewPos[0] + graphViewSize[0]) + (1 - xAlpha)*(graphViewPos[0] + axisPadding)
+        yAlpha = data[i]/15
+        y = yAlpha*(graphViewPos[1] + graphViewSize[1]) + (1 - yAlpha)*(graphViewPos[1] + axisPadding)
+        point.position = (x, y)
+
+@graphWindow.event
+def on_draw():
+    graphWindow.clear()
+    graphBatch.draw()
+
+def graphWindowCallback(renderer):
+    updatePointPositions(obsPoints, obs["scans"][0])
+    updateAxes()
+
+    graphWindow.switch_to()
+    graphWindow.dispatch_events()
+    graphWindow.dispatch_event("on_draw")
+    graphWindow.flip()
+    renderer.switch_to()
+
 def renderCallback(renderer):
     if keyboard.is_pressed("space"): return
     for i, initializedPlanner in enumerate(initializedPlanners[:numCars]):
@@ -35,6 +81,7 @@ def renderCallback(renderer):
                 initializedPlanner.initShapes(renderer)
             initializedPlanner.render(racecar_env, renderer, i)
 
+racecar_env.add_render_callback(graphWindowCallback)
 racecar_env.add_render_callback(renderCallback)
 
 # simulation loop
@@ -47,6 +94,7 @@ while not done:
     if keyboard.is_pressed("space"):
         racecar_env.render(mode='human')
         continue
+
     # get action based on the observation
     actions = []
     for i in range(numCars):

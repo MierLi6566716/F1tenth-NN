@@ -1,0 +1,2 @@
+def getParams(obs):
+    pass
