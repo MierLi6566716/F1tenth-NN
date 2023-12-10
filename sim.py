@@ -2,6 +2,7 @@ import gym
 import numpy as np
 import pyglet
 import planners
+import lidar_sensing
 import math
 import keyboard
 from time import time
@@ -10,9 +11,11 @@ import os
 import bubble_planner
 
 numCars = 1
-positions = [[-1, 0, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
-plannerModels = [planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
+# positions = [[-1, 0, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
+positions = [[-1, 1, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
+plannerModels = [planners.LidarMapPlanner, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
 mapName = "TRACK_1"
+# mapName = "OBSTACLES2"
 mapExt = "png"
 
 # instantiating the environment
@@ -27,13 +30,22 @@ for planner in plannerModels:
 defaultPlanner = planners.KeyboardPlanner()
 
 # initialize LIDAR graph visual window
-graphWindow = pyglet.window.Window(480, 480)
+graphWindow = pyglet.window.Window(660, 480)
 graphBatch = pyglet.graphics.Batch()
 
-axisPadding = 32
+axisPadding = 32 # space between edge of graph and axis (for axis title and labels (TODO))
 graphViewPos = (20, 20) # bottom left corner of graph
 graphViewSize = (400, 400) # x y size of graph
 
+textLabelPos = (460, 20) # bottom left corner of text box
+textLabel = pyglet.text.Label("test\ntest",
+                              font_name="Arial",
+                              font_size=12,
+                              multiline=True,
+                              width=180,
+                              x=textLabelPos[0], y=textLabelPos[1],
+                              anchor_x="left", anchor_y="bottom",
+                              batch=graphBatch)
 
 xAxis = pyglet.shapes.Line(0, 0, 0, 0, color=(255, 255, 255), batch=graphBatch)
 yAxis = pyglet.shapes.Line(0, 0, 0, 0, color=(255, 255, 255), batch=graphBatch)
@@ -43,29 +55,95 @@ def updateAxes():
 updateAxes()
 
 obsPoints = []
+modelPoints = []
+
+testModelPoints = []
+testModelVisible = False
+
+filteredIndicesLines = []
+horizontalLines = []
+
 for _ in range(1080):
-    point = pyglet.shapes.Circle(10,10, 1, color=(255, 255, 255), batch=graphBatch)
-    point.visible = False
-    obsPoints.append(point)
+    obsPoint = pyglet.shapes.Circle(10,10, 1, color=(255, 255, 255), batch=graphBatch)
+    obsPoint.visible = False
+    modelPoint = pyglet.shapes.Circle(10,10, 1, color=(255, 0, 0), batch=graphBatch)
+    modelPoint.visible = False
+    testModelPoint = pyglet.shapes.Circle(10,10, 1, color=(0, 255, 255), batch=graphBatch)
+    testModelPoint.visible = False
+    filteredIndexLine = pyglet.shapes.Line(0, 0, 1, 1, color=(255, 0, 0), batch=graphBatch)
+    filteredIndexLine.opacity = 96
+    horizontalLine = pyglet.shapes.Line(0, 0, 1, 1, color=(0, 255, 255), batch=graphBatch)
+    horizontalLine.opacity = 64
+    obsPoints.append(obsPoint)
+    modelPoints.append(modelPoint)
+    testModelPoints.append(testModelPoint)
+    filteredIndicesLines.append(filteredIndexLine)
+    horizontalLines.append(horizontalLine)
 
 def updatePointPositions(points, data):
-    for i in range(0, len(points), 10):
+    for i in range(0, len(points), 1):
         point = points[i]
         point.visible = True
         xAlpha = (i + 1)/1080
         x = xAlpha * (graphViewPos[0] + graphViewSize[0]) + (1 - xAlpha)*(graphViewPos[0] + axisPadding)
-        yAlpha = data[i]/15
+
+        if callable(data):
+            yAlpha = data(planners.index2Angle(i))/15
+        else:
+            yAlpha = data[i]/15
         y = yAlpha*(graphViewPos[1] + graphViewSize[1]) + (1 - yAlpha)*(graphViewPos[1] + axisPadding)
         point.position = (x, y)
+
+def updateVerticalLinePositions(lines, data):
+    i = 0
+    for value in data:
+        line = lines[i]
+        line.visible = True
+        xAlpha = (value + 1)/1080
+        x = xAlpha * (graphViewPos[0] + graphViewSize[0]) + (1 - xAlpha)*(graphViewPos[0] + axisPadding)
+        y0 = graphViewPos[1] + axisPadding
+        y1 = graphViewPos[1] + graphViewSize[1]
+
+        line.position = (x, y0, x, y1)
+        i += 1
+    for i in range(i, len(lines)):
+        if not lines[i].visible: break
+        lines[i].visible = False
+
+def updateHorizontalLinePositions(lines, data):
+    i = 0
+    for value in data:
+        line = lines[i]
+        line.visible = True
+        yAlpha = value/15
+        y = yAlpha*(graphViewPos[1] + graphViewSize[1]) + (1 - yAlpha)*(graphViewPos[1] + axisPadding)
+        x0 = graphViewPos[0] + axisPadding
+        x1 = graphViewPos[0] + graphViewSize[0]
+
+        line.position = (x0, y, x1, y)
+        i += 1
+    for i in range(i, len(lines)):
+        if not lines[i].visible: break
+        lines[i].visible = False
 
 @graphWindow.event
 def on_draw():
     graphWindow.clear()
     graphBatch.draw()
 
+currentLidarModel = [3, 0.2, 0, 0]
+filteredIndices = set()
+updateHorizontalLinePositions(horizontalLines, [0, 5, 10, 15])
+
 def graphWindowCallback(renderer):
-    updatePointPositions(obsPoints, obs["scans"][0])
-    updateAxes()
+    if nSteps % 10 == 0:
+        updatePointPositions(obsPoints, obs["scans"][0])
+        updatePointPositions(modelPoints, lambda angle: lidar_sensing.lidarModel(angle, currentLidarModel[0], currentLidarModel[1], currentLidarModel[2], currentLidarModel[3]))
+        updateVerticalLinePositions(filteredIndicesLines, filteredIndices)
+        if testModelVisible:
+            # updatePointPositions(testModelPoints, lambda angle: lidar_sensing.lidarModel(angle, 3, 0.8, 0, 0.5))
+            updatePointPositions(testModelPoints, lambda angle: lidar_sensing.lidarModel(angle, 3, 0.6, 0, 0.01))
+        updateAxes()
 
     graphWindow.switch_to()
     graphWindow.dispatch_events()
@@ -74,12 +152,11 @@ def graphWindowCallback(renderer):
     renderer.switch_to()
 
 def renderCallback(renderer):
-    if keyboard.is_pressed("space"): return
     for i, initializedPlanner in enumerate(initializedPlanners[:numCars]):
         if callable(getattr(initializedPlanner, "render", None)):
             if not initializedPlanner.ShapesInitialized:
                 initializedPlanner.initShapes(renderer)
-            initializedPlanner.render(racecar_env, renderer, i)
+            initializedPlanner.render(racecar_env, renderer, i, currentLidarModel)
 
 racecar_env.add_render_callback(graphWindowCallback)
 racecar_env.add_render_callback(renderCallback)
@@ -91,23 +168,29 @@ nSteps = 0
 
 # loops when env not done
 while not done:
-    if keyboard.is_pressed("space"):
+    if not keyboard.is_pressed("space"):
         racecar_env.render(mode='human')
         continue
+
+    # update lidar model
+    if nSteps % 10 == 0:
+        currentLidarModel, filteredIndices = lidar_sensing.getParams(obs['scans'][0], currentLidarModel)
+        textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}"
 
     # get action based on the observation
     actions = []
     for i in range(numCars):
-        if keyboard.is_pressed("space"):
+        if not keyboard.is_pressed("space"):
             actions.append(defaultPlanner.plan(obs['scans'][i]))
-            initializedPlanners[i].plan(obs['scans'][i])
+            initializedPlanners[i].plan(obs['scans'][i], currentLidarModel)
         else:
-            actions.append(initializedPlanners[i].plan(obs['scans'][i]))
+            actions.append(initializedPlanners[i].plan(obs['scans'][i], currentLidarModel))
 
     # print("\r\x1b[2K" + f"Speed: {actions[0][1]}, Angle: {math.degrees(actions[0][0])}", end="")
 
     # stepping through the environment
     obs, step_reward, done, info = racecar_env.step(np.array(actions))
+
     racecar_env.render(mode='human')
 
     lap_time += step_reward

@@ -11,7 +11,7 @@ def polar2Rect(r, angle):
     return np.array([r*np.cos(angle), r*np.sin(angle)])
 
 def index2Angle(i):
-    maxIndex = 1080
+    maxIndex = 1080 - 1
     startAngle = -np.pi / 4
     endAngle = 5*np.pi / 4
     angleRange = endAngle - startAngle
@@ -87,6 +87,178 @@ class WallFollowingPlannerDistance:
 
         speedInterpolation = 2*abs(control)/np.pi
         return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
+
+class LidarMapPlanner:
+    NUM_TARGET_POINTS = 40
+    FOLLOW_DISTANCE = 8
+    MAX_SPEED = 8
+    MIN_SPEED = 4
+    CAR_WIDTH = 0.31 + 0.2
+    DISPARITY_THRESHOLD = 2 # Flag a difference as a disparity if greater than this
+
+    def __init__(self):
+        self.ShapesInitialized = False
+        self.TargetPoints = None
+        self.ChosenTarget = None
+
+    def initShapes(self, renderer):
+        self.LeftWallLine = shapes.Line(0, 0, 0, 0, width=2, color=(0, 255, 0), batch=renderer.batch)
+        self.RightWallLine = shapes.Line(0, 0, 0, 0, width=2, color=(0, 255, 0), batch=renderer.batch)
+        self.LeftWallArc = shapes.Arc(0, 0, 50, segments=100, color=(0, 255, 0), batch=renderer.batch)
+        self.RightWallArc = shapes.Arc(0, 0, 50, segments=100, color=(0, 255, 0), batch=renderer.batch)
+        self.TargetPointCircles = []
+        for _ in range(self.NUM_TARGET_POINTS):
+            circle = shapes.Circle(0, 0, 2, color=(0, 0, 0), batch=renderer.batch)
+            self.TargetPointCircles.append(circle)
+            circle.visible = False
+
+        self.ShapesInitialized = True
+
+    def render(self, env, renderer, agentIndex, lidarModel):
+
+        # Position and rotation of lidar model
+        lidarModelForwardDir = polar2Rect(1, env.poses_theta[agentIndex] - lidarModel[2])
+        carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
+        lidarModelRot = np.column_stack([np.array([lidarModelForwardDir[1], -lidarModelForwardDir[0]]), lidarModelForwardDir])
+
+        self.LeftWallArc.visible = False
+        self.RightWallArc.visible = False
+        self.LeftWallLine.visible = True
+        self.RightWallLine.visible = True
+
+        wallLength = 20 * 50
+        wallOffset = np.array([0, wallLength/2])
+
+        leftWall = 50*np.array([-lidarModel[1], 0])
+        rightWall = 50*np.array([lidarModel[0] - lidarModel[1], 0])
+
+        self.LeftWallLine.position = (*(carPos + lidarModelRot.dot(leftWall - wallOffset)), *(carPos + lidarModelRot.dot(leftWall + wallOffset)))
+        self.RightWallLine.position = (*(carPos + lidarModelRot.dot(rightWall - wallOffset)), *(carPos + lidarModelRot.dot(rightWall + wallOffset)))
+
+        if self.TargetPoints is not None:
+            for i, circle in enumerate(self.TargetPointCircles):
+                circle.visible = True
+                pos, valid = self.TargetPoints[i]
+                circle.position = (*(carPos + 50*lidarModelRot.dot(pos)),)
+                if i == self.ChosenTarget:
+                    circle.radius = 4
+                    circle.color = (0, 255, 255)
+                elif valid:
+                    circle.radius = 2
+                    circle.color = (0, 255, 0)
+                else:
+                    circle.radius = 2
+                    circle.color = (255, 0, 0)
+        self.LeftWallArc.visible = True
+        self.RightWallArc.visible = True
+        self.LeftWallLine.visible = True
+        self.RightWallLine.visible = True
+
+        if abs(lidarModel[3]) > 0.001:
+            radius = 1/lidarModel[3]
+            r1 = radius - np.sign(radius)*lidarModel[0]/2 # radius of inner curve
+            r2 = radius + np.sign(radius)*lidarModel[0]/2 # radius of outer curve
+            if lidarModel[3] > 0:
+                self.LeftWallArc._radius = 50*abs(r1)
+                self.LeftWallArc.position = carPos + 50*(-lidarModel[1] - abs(r1))*lidarModelRot[:, 0]
+                self.RightWallArc._radius = 50*abs(r2)
+                self.RightWallArc.position = carPos + 50*(lidarModel[0] - lidarModel[1] - abs(r2))*lidarModelRot[:, 0]
+            else:
+                self.LeftWallArc._radius = 50*abs(r2)
+                self.LeftWallArc.position = carPos + 50*(-lidarModel[1] + abs(r2))*lidarModelRot[:, 0]
+                self.RightWallArc._radius = 50*abs(r1)
+                self.RightWallArc.position = carPos + 50*(lidarModel[0] - lidarModel[1] + abs(r1))*lidarModelRot[:, 0]
+        else:
+            self.LeftWallArc.visible = False
+            self.RightWallArc.visible = False
+
+
+    def plan(self, obs, lidarModel):
+        deltas = obs[1:] - obs[:-1]
+        self.LeftDisparities = np.argwhere(deltas > self.DISPARITY_THRESHOLD).flatten()
+        self.RightDisparities = (np.argwhere(deltas < -self.DISPARITY_THRESHOLD) + 1).flatten()
+        # Extend left disparities
+        for disparityIndex in self.LeftDisparities:
+            startPoint: npt.NDArray[np.float_] = getPoint(obs, disparityIndex)
+            smallerDistance = obs[disparityIndex]
+            i = disparityIndex
+            while True:
+                i += 1
+                obs[i] = min(obs[i], smallerDistance)
+                # Calculate distance from starting point
+                # Stop extending when distance exceeds half of car width
+                d = float(np.linalg.norm(polar2Rect(smallerDistance, index2Angle(i)) - startPoint))
+                if d >= self.CAR_WIDTH/2: break
+                if i >= len(obs) - 1:
+                    break
+
+        # Extend right disparities (TODO: extract the common logic between this and previous loop)
+        for disparityIndex in self.RightDisparities:
+            startPoint: npt.NDArray[np.float_] = getPoint(obs, disparityIndex)
+            smallerDistance = obs[disparityIndex]
+            i = disparityIndex
+            while True:
+                i -= 1
+                obs[i] = min(obs[i], smallerDistance)
+                # Calculate distance from starting point
+                # Stop extending when distance exceeds half of car width
+                d = np.linalg.norm(polar2Rect(smallerDistance, index2Angle(i)) - startPoint)
+                if d >= self.CAR_WIDTH/2: break
+                if i <= 0:
+                    break
+
+        # In this coordinate space, origin is left side of the track on the same level as the car
+        carPos = np.array([lidarModel[1], 0])
+        # targetPos = np.array([lidarModel[0]/2, self.FOLLOW_DISTANCE])
+        # self.TargetPos = targetPos - np.array([lidarModel[1], 0])
+
+        chosenTarget = None
+        chosenAngle = 0
+        targetPoints = []
+        for followDistance in range(self.FOLLOW_DISTANCE, 2, -1):
+            offset = 2
+            currentTargetPosOffset = -offset
+            self.TargetPoints = [] # for renderer, these points are relative to car
+            targetPoints = [] # for planner, these are relative to left wall
+
+            currentValidStart = None
+            currentMiddleValid = None
+            maxValidLength = -1
+            for i in range(self.NUM_TARGET_POINTS):
+                currentTargetPosOffset += (lidarModel[0] + 2*offset)/(self.NUM_TARGET_POINTS + 1)
+                targetPos = np.array([currentTargetPosOffset, followDistance])
+
+                targetOffset = targetPos - carPos
+                angle = np.arctan2(targetOffset[1], targetOffset[0]) - (lidarModel[2] + np.pi/2)
+                obsIndex = int(np.round(max(angle + np.pi/2 + np.pi / 4, 0)/(3*np.pi/2) * len(obs)))
+                targetPoints.append((targetPos, angle))
+                if obs[obsIndex] <= np.linalg.norm(targetOffset):
+                    # not valid
+                    self.TargetPoints.append((targetPos - np.array([lidarModel[1], 0]), False))
+                    currentValidStart = None
+                else:
+                    self.TargetPoints.append((targetPos - np.array([lidarModel[1], 0]), True))
+                    if currentValidStart is None:
+                        currentValidStart = i
+
+                    currentMiddleValid = (currentValidStart + i)//2
+                    if  i - currentValidStart > maxValidLength:
+                        maxValidLength = i - currentValidStart
+                        chosenTarget = currentMiddleValid
+                        chosenAngle = targetPoints[chosenTarget][1]
+            #if chosenTarget is not None and maxValidLength > 7:
+            if chosenTarget is not None and maxValidLength > 3:
+                break
+
+        if chosenTarget is None:
+            chosenTarget = self.NUM_TARGET_POINTS // 2
+            targetPos, chosenAngle = targetPoints[chosenTarget]
+
+        self.ChosenTarget = chosenTarget
+
+        speedInterpolation = 2*abs(chosenAngle)/np.pi
+        speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
+        return [chosenAngle,speed]
 
 class WallFollowingPointFollow:
     WALL_OFFSET = 300
@@ -282,10 +454,10 @@ class WallFollowingPointFollow:
 
         return [angle/2, speed]
 
-    def render(self, env, renderer, agentIndex):
+    def render(self, env, renderer, agentIndex, lidarModel):
 
         # Position and rotation matrix of car
-        carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]]) 
+        carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
         y = polar2Rect(1, env.poses_theta[agentIndex])
         x = np.array([y[1], -y[0]])
         carRot = np.column_stack([x, y])
