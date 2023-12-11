@@ -2,8 +2,10 @@ from warnings import warn
 from scipy.optimize import minimize
 import numpy as np
 from planners import index2Angle
+from keras.models import load_model
 
-obsIncrement = 10
+numObservations = 1080
+obsIndexStep = 10 # Lower number of observations to reduce computation
 
 # Determine distance bewteen an angle from a point and a circle
 def distanceToCircle(curvature, pos, angle):
@@ -38,15 +40,16 @@ def exteriorPointAngleLimit(curvature, pos):
     return np.arcsin(1/(curvature * (1/curvature - pos)))
 
 # Given angle, width, position, car rotation, determine what the lidar reading should be under the approximation
-def straightLineModel(angle, w, p, rot):
+def straightTrackDistance(angle, w, p, rot):
     globalRot = (rot + angle) % (2*np.pi)
     if (-3*np.pi/2 <= globalRot < -np.pi/2) or (np.pi/2 <= globalRot < 3*np.pi/2):
         return -p/np.cos(globalRot)
     elif (-np.pi/2 <= globalRot < np.pi/2) or (3*np.pi/2 <= globalRot < 5*np.pi/2):
         return (w - p)/np.cos(globalRot)
 
-def curvedLineModel(angle, w, p, rot, curvature):
+def curvedTrackDistance(angle, w, p, rot, curvature):
     curvature = np.clip(curvature, (-2/w)*0.99, (2/w)*0.99)
+
     r = 1/curvature
     r1 = r - np.sign(r)*w/2 # radius of inner curve
     r2 = r + np.sign(r)*w/2 # radius of outer curve
@@ -59,34 +62,48 @@ def curvedLineModel(angle, w, p, rot, curvature):
     innerAngle = normalizeAngle(globalAngle, 1/r1, innerDistance)
     outerAngle = normalizeAngle(globalAngle, 1/r2, outerDistance)
 
-    limit = exteriorPointAngleLimit(curvature, innerDistance)
+    limit = exteriorPointAngleLimit(1/r1, innerDistance)
+    if np.isnan(limit): print(f"limit is nan, radius = {r1}, innerDistance = {innerDistance}")
+
 
     if abs(innerAngle) > limit:
         # This direction intersects with outer wall
-        # return distanceToCircle(1/r2, outerDistance, outerAngle)
-        return distanceToCircle(1/r2, outerDistance, outerAngle)
+        val = distanceToCircle(1/r2, outerDistance, outerAngle)
+        if np.isnan(val):
+            print(f"outer distance is nan, radius = {r2}, outerDistance = {outerDistance}, outerAngle = {outerAngle/np.pi} π, limit = {limit/np.pi} π, actual angle = {angle/np.pi} π")
+        return val
     else:
         # This direction intersects with inner wall
         # return distanceToCircle(1/r1, innerDistance, innerAngle)
-        return distanceToCircle(1/r1, innerDistance, innerAngle)
+        val = distanceToCircle(1/r1, innerDistance, innerAngle)
+        if np.isnan(val):
+            print(f"inner distance is nan, radius = {r1}, innerDistance = {innerDistance}, innerAngle = {innerAngle/np.pi} π, limit = {limit/np.pi} π, actual angle = {angle/np.pi} π")
+            val = distanceToCircle(1/r2, outerDistance, outerAngle)
+            if np.isnan(val):
+                print(f"outer after inner distance is nan, radius = {r2}, outerDistance = {outerDistance}, outerAngle = {outerAngle/np.pi} π, limit = {limit/np.pi} π, actual angle = {angle/np.pi} π")
+        return val
 
-def lidarModel(angle, w, p, rot, curvature):
-    if abs(curvature) >= 0.001 and (0 < angle < np.pi):
-        return curvedLineModel(angle, w, p, rot, curvature)
+def lidarDistance(angle, w, p, rot, curvature):
+    globalAngle = rot + angle
+    if abs(curvature) >= 0.001 and np.sin(globalAngle) > 0:
+        return curvedTrackDistance(angle, w, p, rot, curvature)
     else:
-        return straightLineModel(angle, w, p, rot)
+        return straightTrackDistance(angle, w, p, rot)
 
 def errorFunction(x, obs, filteredIndices):
-    if (abs(x[3]) > 2/x[0]): return np.inf
+    if (abs(x[3]) > 2/x[0]) or (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
+    # if (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
+    # if not (-1 < 1/(x[3] * (1/x[3] - x[1])) < 1):
+        # return np.inf
     # if x[3] < 0: return np.inf
     squaredErrs = 0
     errList = []
-    for i in range(0, len(obs), obsIncrement):
+    for i in range(0, len(obs), obsIndexStep):
         if i in filteredIndices: continue
         observedReading = obs[i]
         angle = index2Angle(i)
-        modelReading = lidarModel(angle, x[0], x[1], x[2], x[3])
-        squaredErr = (modelReading - observedReading)**2
+        idealReading = lidarDistance(angle, x[0], x[1], x[2], x[3])
+        squaredErr = (idealReading - observedReading)**2
         squaredErrs += squaredErr
     return squaredErrs
 
@@ -95,12 +112,12 @@ def errorGrad(x, obs):
     wGrad = 0
     pGrad = 0
     rotGrad = 0
-    for i in range(0, len(obs), obsIncrement):
+    for i in range(0, len(obs), obsIndexStep):
         observedReading = obs[i]
         angle = index2Angle(i)
         globalRot = angle + x[2]
-        modelReading = lidarModel(angle, x[0], x[1], x[2], x[3])
-        dObs = 2*(modelReading - observedReading)
+        idealReading = lidarDistance(angle, x[0], x[1], x[2], x[3])
+        dObs = 2*(idealReading - observedReading)
 
         pGrad += -dObs/np.cos(globalRot)
         if (-3*np.pi/2 <= globalRot < -np.pi/2) or (np.pi/2 <= globalRot < 3*np.pi/2):
@@ -114,21 +131,20 @@ def errorGrad(x, obs):
 
 prevFailed = False
 prevRes = None
-def getParams(obs, prev=[3,1.5,0,0]):
+def minimizeEstimationError(obs, prev=[3,1.5,0,0]):
     global prevFailed
     global prevRes
-    if prevFailed:
-        prev = [3, 1.5, 0, 0]
+    if prevRes is None: prevRes = prev
 
     filteredIndices = set()
     padding = 1
     for i in range(len(obs) - 1):
         current = obs[i]
         next = obs[i + 1]
-        if abs(current - next) > 2 or current > 10:
-            nearestIncrement = int(np.around(i/obsIncrement, decimals=0)*obsIncrement)
+        if abs(current - next) > 2 or current > 30:
+            nearestIncrement = int(np.around(i/obsIndexStep, decimals=0)*obsIndexStep)
             for i in range(-padding, padding + 1):
-                filteredIndices.add(nearestIncrement + i*obsIncrement)
+                filteredIndices.add(nearestIncrement + i*obsIndexStep)
 
     res = minimize(errorFunction, prev, args=(obs, filteredIndices), method='Nelder-Mead')
 
@@ -140,11 +156,11 @@ def getParams(obs, prev=[3,1.5,0,0]):
         prevFailed = True
         warn("Minimzation failed")
         print(res)
-        return prevRes, filteredIndices
+        return res.x, filteredIndices
 
-
-if __name__ == "__main__":
-    pass
-    # For testing validity of lidar model and gradient
-    # print(lidarModel(np.pi, 10, 5, 0))
-    # print(errorGrad([10, 5, 0], [2])) # compare with computation in mathematica notebook
+model = load_model("lidar_model.keras")
+def getModelOutput(obs):
+    filteredObs = obs[::obsIndexStep]
+    lidarDistances = np.array(filteredObs).reshape((1, len(filteredObs)))
+    val = model.predict(lidarDistances, verbose=0)[0]
+    return val

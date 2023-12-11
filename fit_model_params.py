@@ -1,0 +1,80 @@
+import numpy as np
+import tensorflow as tf
+from keras import models, layers
+import tqdm
+
+from lidar_sensing import lidarDistance
+from lidar_sensing import obsIndexStep
+from lidar_sensing import numObservations
+from planners import index2Angle
+
+numSamples = 1000
+numStraightSamples = 0
+numTestSamples = 100
+numDistances = 0
+for i in range(0, numObservations, obsIndexStep):
+    numDistances += 1
+
+# Generate training examples
+# Compute mapping from track data to distances for each example
+# Model is computing inverse mapping of distances to track data
+xTrain = np.empty((numSamples + numStraightSamples, numDistances))
+yTrain = np.empty((numSamples + numStraightSamples, 4))
+progressBar = tqdm.tqdm(range(numSamples + numStraightSamples))
+progressBar.set_description(f"Generating training data")
+for i in progressBar:
+    w = 1 + np.random.rand()*4
+    p = np.random.rand()*w
+    rot = np.random.rand() * np.pi/2
+    curvature = 0
+    if i < numSamples:
+        curvature = np.random.rand() * 4/w - 2/w
+    yTrain[i, 0] = w
+    yTrain[i, 1] = p
+    yTrain[i, 2] = rot
+    yTrain[i, 3] = curvature
+    k = 0
+    for j in range(0, numObservations, obsIndexStep):
+        xTrain[i, k] = lidarDistance(index2Angle(j), w, p, rot, curvature)
+        k += 1
+print(yTrain)
+# rngState = np.random.get_state()
+# np.random.shuffle(xTrain)
+# np.random.set_state(rngState)
+# np.random.shuffle(yTrain)
+
+# Generate test examples
+xTest = np.empty((numTestSamples, numDistances))
+yTest = np.empty((numTestSamples, 4))
+progressBar = tqdm.tqdm(range(numTestSamples))
+progressBar.set_description(f"Generating test data")
+for i in progressBar:
+    w = 1 + np.random.rand()*4
+    p = np.random.rand()*w
+    rot = np.random.rand() * np.pi/2
+    curvature = np.random.rand() * 4/w - 2/w
+    yTest[i, 0] = w
+    yTest[i, 1] = p
+    yTest[i, 2] = rot
+    yTest[i, 3] = curvature
+    k = 0
+    for j in range(0, numObservations, obsIndexStep):
+        xTest[i, k] = lidarDistance(index2Angle(j), w, p, rot, curvature)
+        k += 1
+
+# Create and save model
+model = models.Sequential()
+model.add(layers.Flatten(input_shape=(numDistances, )))
+model.add(layers.Dense(540, activation='relu'))
+model.add(layers.Dense(270, activation='relu'))
+model.add(layers.Dense(135, activation='relu'))
+# model.add(layers.Dense(64, activation='relu'))
+# model.add(layers.Dense(32, activation='relu'))
+# model.add(layers.Dense(16, activation='relu'))
+# model.add(layers.Dense(8, activation='relu'))
+model.add(layers.Dense(4, activation='linear'))
+model.compile(optimizer='adam', loss='mean_squared_error')
+model.summary()
+model.fit(xTrain, yTrain, epochs=50, verbose=1)
+model.evaluate(xTest, yTest, verbose=1)
+model.save("lidar_model.keras")

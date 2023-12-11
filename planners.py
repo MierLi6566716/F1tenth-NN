@@ -19,7 +19,7 @@ def index2Angle(i):
 
 def getPoint(obs, i):
     return polar2Rect(obs[i], index2Angle(i))
- 
+
 class DummyPlanner:
     def plan(self, obs):
         return [np.pi/2, 1]
@@ -231,6 +231,7 @@ class LidarMapPlanner:
                 targetOffset = targetPos - carPos
                 angle = np.arctan2(targetOffset[1], targetOffset[0]) - (lidarModel[2] + np.pi/2)
                 obsIndex = int(np.round(max(angle + np.pi/2 + np.pi / 4, 0)/(3*np.pi/2) * len(obs)))
+                obsIndex = np.clip(obsIndex, 0, len(obs) - 1)
                 targetPoints.append((targetPos, angle))
                 if obs[obsIndex] <= np.linalg.norm(targetOffset):
                     # not valid
