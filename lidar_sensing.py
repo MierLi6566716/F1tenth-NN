@@ -5,7 +5,7 @@ from planners import index2Angle
 from keras.models import load_model
 
 numObservations = 1080
-obsIndexStep = 10 # Lower number of observations to reduce computation
+obsIndexStep = 50 # Lower number of observations to reduce computation
 
 # Determine distance bewteen an angle from a point and a circle
 def distanceToCircle(curvature, pos, angle):
@@ -90,21 +90,28 @@ def lidarDistance(angle, w, p, rot, curvature):
     else:
         return straightTrackDistance(angle, w, p, rot)
 
-def errorFunction(x, obs, filteredIndices):
-    if (abs(x[3]) > 2/x[0]) or (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
+def errorFunction(x, obs, filteredIndices, straightLine):
+    if not straightLine and (abs(x[3]) > 2/x[0]) or (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
     # if (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
     # if not (-1 < 1/(x[3] * (1/x[3] - x[1])) < 1):
         # return np.inf
     # if x[3] < 0: return np.inf
     squaredErrs = 0
-    errList = []
-    for i in range(0, len(obs), obsIndexStep):
-        if i in filteredIndices: continue
-        observedReading = obs[i]
-        angle = index2Angle(i)
-        idealReading = lidarDistance(angle, x[0], x[1], x[2], x[3])
-        squaredErr = (idealReading - observedReading)**2
-        squaredErrs += squaredErr
+    if not straightLine:
+        for i in range(0, len(obs), obsIndexStep):
+            if i in filteredIndices: continue
+            observedReading = obs[i]
+            angle = index2Angle(i)
+            idealReading = lidarDistance(angle, x[0], x[1], x[2], 0 if straightLine else x[3])
+            squaredErr = (idealReading - observedReading)**2
+            squaredErrs += squaredErr
+    else:
+        for i in range(0, len(obs), obsIndexStep):
+            observedReading = obs[i]
+            angle = index2Angle(i)
+            idealReading = lidarDistance(angle, x[0], x[1], x[2], 0 if straightLine else x[3])
+            squaredErr = (idealReading - observedReading)**2
+            squaredErrs += min(squaredErr, 15)
     return squaredErrs
 
 # This is gradient of straight line model only
@@ -146,17 +153,38 @@ def minimizeEstimationError(obs, prev=[3,1.5,0,0]):
             for i in range(-padding, padding + 1):
                 filteredIndices.add(nearestIncrement + i*obsIndexStep)
 
-    res = minimize(errorFunction, prev, args=(obs, filteredIndices), method='Nelder-Mead')
+    prev = [3,1.5,0,0.1]
+    curvedTrackRes = minimize(errorFunction, prev, args=(obs, filteredIndices, False), method='Nelder-Mead')
+    prev[3] *= -1
+    curvedRightTrackRes = minimize(errorFunction, prev, args=(obs, filteredIndices, False), method='Nelder-Mead')
+    if curvedRightTrackRes.fun < curvedTrackRes.fun:
+        curvedTrackRes = curvedRightTrackRes
+    straightPrev = prev[:3:]
+    straightTrackRes = minimize(errorFunction, straightPrev, args=(obs, filteredIndices, True), method='Nelder-Mead')
+
+    res = None
+    x = None
+    # if straightTrackRes.fun < curvedTrackRes.fun:
+    # if straightTrackRes.fun < 100:
+    if straightTrackRes.fun < 18:
+        print(f"using straight {straightTrackRes.fun, curvedTrackRes.fun}")
+        res = straightTrackRes
+        x = straightTrackRes.x
+        x = np.append(x, 0)
+    else:
+        print(f"using curved {straightTrackRes.fun, curvedTrackRes.fun}")
+        res = curvedTrackRes
+        x = curvedTrackRes.x
 
     if res.success:
         prevFailed = False
-        prevRes = res.x
-        return res.x, filteredIndices
+        prevRes = x
+        return x, filteredIndices
     else:
         prevFailed = True
         warn("Minimzation failed")
         print(res)
-        return res.x, filteredIndices
+        return x, filteredIndices
 
 model = load_model("lidar_model.keras")
 def getModelOutput(obs):
