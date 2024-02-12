@@ -91,7 +91,7 @@ def lidarDistance(angle, w, p, rot, curvature):
         return straightTrackDistance(angle, w, p, rot)
 
 def errorFunction(x, obs, filteredIndices, straightLine):
-    if not straightLine and (abs(x[3]) > 2/x[0]) or (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
+    if not straightLine and (abs(x[3]) > 0.9* 2/x[0]) or (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
     # if (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
     # if not (-1 < 1/(x[3] * (1/x[3] - x[1])) < 1):
         # return np.inf
@@ -153,38 +153,48 @@ def minimizeEstimationError(obs, prev=[3,1.5,0,0]):
             for i in range(-padding, padding + 1):
                 filteredIndices.add(nearestIncrement + i*obsIndexStep)
 
-    prev = [3,1.5,0,0.1]
-    curvedTrackRes = minimize(errorFunction, prev, args=(obs, filteredIndices, False), method='Nelder-Mead')
-    prev[3] *= -1
-    curvedRightTrackRes = minimize(errorFunction, prev, args=(obs, filteredIndices, False), method='Nelder-Mead')
-    if curvedRightTrackRes.fun < curvedTrackRes.fun:
-        curvedTrackRes = curvedRightTrackRes
     straightPrev = prev[:3:]
     straightTrackRes = minimize(errorFunction, straightPrev, args=(obs, filteredIndices, True), method='Nelder-Mead')
+    curvedTrackRes = None
 
     res = None
     x = None
     # if straightTrackRes.fun < curvedTrackRes.fun:
     # if straightTrackRes.fun < 100:
-    if straightTrackRes.fun < 18:
-        print(f"using straight {straightTrackRes.fun, curvedTrackRes.fun}")
+    straight = True
+
+    # Determine whether or not to use straight or curved track estimation
+    if straightTrackRes.fun < 30:
+        straight = True
+    else:
+        prev = [3,1.5,0,0.1]
+        curvedTrackLeftRes = minimize(errorFunction, prev, args=(obs, filteredIndices, False), method='Nelder-Mead')
+        prev[3] *= -1
+        curvedTrackRightRes = minimize(errorFunction, prev, args=(obs, filteredIndices, False), method='Nelder-Mead')
+        curvedTrackRes = curvedTrackLeftRes
+        if curvedTrackRightRes.fun < curvedTrackLeftRes.fun:
+            curvedTrackRes = curvedTrackRightRes
+        if curvedTrackRes.success and curvedTrackRes.fun < 0.8*straightTrackRes.fun:
+        # if curvedTrackRes.success and curvedTrackRes.fun < 2:
+            straight = False
+
+    if straight:
         res = straightTrackRes
         x = straightTrackRes.x
         x = np.append(x, 0)
     else:
-        print(f"using curved {straightTrackRes.fun, curvedTrackRes.fun}")
         res = curvedTrackRes
         x = curvedTrackRes.x
 
     if res.success:
         prevFailed = False
         prevRes = x
-        return x, filteredIndices
+        return x, res, filteredIndices
     else:
         prevFailed = True
         warn("Minimzation failed")
         print(res)
-        return x, filteredIndices
+        return x, res, filteredIndices
 
 model = load_model("lidar_model.keras")
 def getModelOutput(obs):

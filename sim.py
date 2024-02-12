@@ -14,8 +14,8 @@ numCars = 1
 positions = [[-1, 1, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 # positions = [[-1, 1, 3*math.pi/4], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 plannerModels = [planners.LidarMapPlanner, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
-mapName = "TRACK_1"
-# mapName = "OBSTACLES2"
+# mapName = "TRACK_1"
+mapName = "OBSTACLES2"
 # mapName = "circle"
 mapExt = "png"
 
@@ -169,15 +169,15 @@ nSteps = 0
 
 # loops when env not done
 while not done:
-    # if not keyboard.is_pressed("space"):
-    #     racecar_env.render(mode='human')
-    #     continue
+    if not keyboard.is_pressed("space"):
+        racecar_env.render(mode='human')
+        continue
 
     # update lidar model
     if nSteps % 10 == 0:
-        currentLidarModel, filteredIndices = lidar_sensing.minimizeEstimationError(obs['scans'][0], currentLidarModel)
+        currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationError(obs['scans'][0], currentLidarModel)
         # currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
-        textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}"
+        textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}\nerror = {minimizationRes.fun:.3f}"
 
     # get action based on the observation
     actions = []

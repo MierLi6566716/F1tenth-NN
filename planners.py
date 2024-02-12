@@ -10,6 +10,11 @@ import keyboard
 def polar2Rect(r, angle):
     return np.array([r*np.cos(angle), r*np.sin(angle)])
 
+def circularOffset(x, angle, r):
+    offsetRadius = r + x
+    # angle = y / offsetRadius
+    return polar2Rect(offsetRadius, angle) - np.array([r, 0])
+
 def index2Angle(i):
     maxIndex = 1080 - 1
     startAngle = -np.pi / 4
@@ -90,9 +95,9 @@ class WallFollowingPlannerDistance:
 
 class LidarMapPlanner:
     NUM_TARGET_POINTS = 40
-    FOLLOW_DISTANCE = 8
+    FOLLOW_DISTANCE = 16
     MAX_SPEED = 8
-    MIN_SPEED = 4
+    MIN_SPEED = 0
     CAR_WIDTH = 0.31 + 0.2
     DISPARITY_THRESHOLD = 2 # Flag a difference as a disparity if greater than this
 
@@ -172,6 +177,56 @@ class LidarMapPlanner:
             self.LeftWallArc.visible = False
             self.RightWallArc.visible = False
 
+    def evaluateTargetPoints(self, followDistance, curved, obs, lidarModel, numTargetPoints, offset):
+        carPos = np.array([lidarModel[1], 0])
+
+        curveRadius, leftRadius = None, None
+        if lidarModel[3] != 0 and curved:
+            curveRadius = 1/lidarModel[3]
+            leftRadius = curveRadius - lidarModel[0]/2
+
+        currentValidStart = None
+        currentMiddleValid = None
+
+        validPoints = [] # points that are in the middle of a gap along with the size of its gap
+        targetPoints = [] # all points that were considered along with its angle, distance from the car, and validity
+        currentTargetPosOffset = -offset
+
+        for i in range(numTargetPoints):
+
+            # Calculate targetPos
+            currentTargetPosOffset += (lidarModel[0] + 2*offset)/(self.NUM_TARGET_POINTS + 1)
+            targetPos = None
+            if lidarModel[3] != 0 and curved:
+                targetPos = circularOffset(currentTargetPosOffset, np.clip(followDistance/curveRadius, -np.pi/2, np.pi/2), leftRadius)
+            else:
+                targetPos = np.array([currentTargetPosOffset, followDistance])
+
+            # Calculate angle and its obs index, distance, validity
+            targetOffset = targetPos - carPos
+            angle = np.arctan2(targetOffset[1], targetOffset[0]) - (lidarModel[2] + np.pi/2)
+            obsIndex = int(np.round((angle + np.pi/2 + np.pi / 4)/(3*np.pi/2) * (len(obs) - 1)))
+            offsetDistance =  np.linalg.norm(targetOffset)
+            invalid = obsIndex < 0 or obsIndex > len(obs) - 1 or obs[obsIndex] <= offsetDistance
+
+            targetPoints.append((targetPos, angle,  offsetDistance, not invalid))
+
+            if invalid:
+                if currentValidStart is not None and currentMiddleValid is not None and (i - 1) - currentValidStart >= 0:
+                    validPoints.append((currentMiddleValid, (i - 1) - currentValidStart))
+                currentValidStart = None
+                currentMiddleValid = None
+            else:
+                if currentValidStart is None:
+                    currentValidStart = i
+
+                currentMiddleValid = (currentValidStart + i)//2
+        if currentValidStart is not None and currentMiddleValid is not None and self.NUM_TARGET_POINTS - 1 - currentValidStart >= 0:
+            validPoints.append((currentMiddleValid, self.NUM_TARGET_POINTS - 1 - currentValidStart))
+
+        return targetPoints, validPoints
+
+
 
     def plan(self, obs, lidarModel):
         deltas = obs[1:] - obs[:-1]
@@ -209,57 +264,50 @@ class LidarMapPlanner:
 
         # In this coordinate space, origin is left side of the track on the same level as the car
         carPos = np.array([lidarModel[1], 0])
-        # targetPos = np.array([lidarModel[0]/2, self.FOLLOW_DISTANCE])
-        # self.TargetPos = targetPos - np.array([lidarModel[1], 0])
 
         chosenTarget = None
-        chosenAngle = 0
         targetPoints = []
-        for followDistance in range(self.FOLLOW_DISTANCE, 2, -1):
-            offset = 2
-            currentTargetPosOffset = -offset
-            self.TargetPoints = [] # for renderer, these points are relative to car
-            targetPoints = [] # for planner, these are relative to left wall
+        chosenAngle = 0
+        for followDistance in range(self.FOLLOW_DISTANCE, 0, -1):
+            targetPoints, validPoints = self.evaluateTargetPoints(followDistance, True, obs, lidarModel, self.NUM_TARGET_POINTS, 1)
 
-            currentValidStart = None
-            currentMiddleValid = None
-            maxValidLength = -1
-            for i in range(self.NUM_TARGET_POINTS):
-                currentTargetPosOffset += (lidarModel[0] + 2*offset)/(self.NUM_TARGET_POINTS + 1)
-                targetPos = np.array([currentTargetPosOffset, followDistance])
+            if len(validPoints) > 0:
+                validPoints.sort(key = lambda x:targetPoints[x[0]][2], reverse=True)
+                selectedValidPoint = None
 
-                targetOffset = targetPos - carPos
-                angle = np.arctan2(targetOffset[1], targetOffset[0]) - (lidarModel[2] + np.pi/2)
-                obsIndex = int(np.round(max(angle + np.pi/2 + np.pi / 4, 0)/(3*np.pi/2) * len(obs)))
-                obsIndex = np.clip(obsIndex, 0, len(obs) - 1)
-                targetPoints.append((targetPos, angle))
-                if obs[obsIndex] <= np.linalg.norm(targetOffset):
-                    # not valid
-                    self.TargetPoints.append((targetPos - np.array([lidarModel[1], 0]), False))
-                    currentValidStart = None
-                else:
-                    self.TargetPoints.append((targetPos - np.array([lidarModel[1], 0]), True))
-                    if currentValidStart is None:
-                        currentValidStart = i
+                # First try and find valid point with gap length above threshold
+                for point, gapLength in validPoints:
+                    print("selecting longest gap")
+                    if gapLength >= 1:
+                        selectedValidPoint = point
+                        break
 
-                    currentMiddleValid = (currentValidStart + i)//2
-                    if  i - currentValidStart > maxValidLength:
-                        maxValidLength = i - currentValidStart
-                        chosenTarget = currentMiddleValid
-                        chosenAngle = targetPoints[chosenTarget][1]
-            #if chosenTarget is not None and maxValidLength > 7:
-            if chosenTarget is not None and maxValidLength > 3:
+                # If failed, then use the point with greatest gap length, not farthest distance
+                if selectedValidPoint is None:
+                    print("selecting biggest gap")
+                    validPoints.sort(key = lambda x:x[1], reverse=True)
+                    selectedValidPoint = validPoints[0][0]
+
+                chosenTarget = selectedValidPoint
+
+                chosenAngle = targetPoints[chosenTarget][1]
                 break
 
         if chosenTarget is None:
+            print("failed")
             chosenTarget = self.NUM_TARGET_POINTS // 2
-            targetPos, chosenAngle = targetPoints[chosenTarget]
+            chosenAngle = targetPoints[chosenTarget][1]
 
         self.ChosenTarget = chosenTarget
+        if self.TargetPoints is None:
+            self.TargetPoints = []
+        self.TargetPoints.clear()
+        for point, _, _, valid in targetPoints:
+            self.TargetPoints.append((point - carPos, valid)) # renderer assumes points are relative to car, not left side of track
 
         speedInterpolation = 2*abs(chosenAngle)/np.pi
         speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
-        return [chosenAngle,speed]
+        return [chosenAngle/1.25,speed]
 
 class WallFollowingPointFollow:
     WALL_OFFSET = 300
