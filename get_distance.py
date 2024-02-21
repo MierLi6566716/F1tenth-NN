@@ -1,9 +1,11 @@
 from PIL import Image
 import numpy as np
 import matplotlib.pyplot as plt
+import math
 
 def get_track(file_path):
     img = Image.open(file_path)
+    img = img.convert("1")
     width, height = img.size
     img_array = np.array(img)
     track = []
@@ -35,10 +37,39 @@ def get_edge(png_path):
 
     return edge_points
 
-edge_list = get_edge("./maps/circle.png")
-print(len(edge_list))
-for point in edge_list:
-    plt.scatter(point[0], point[1], c='black', s=1)
+def find_distance(x, y):
+    res = math.sqrt((x[0]-y[0])**2 + (x[1]-y[1])**2)
+    return res
 
-plt.title('Image with Edge Points')
-plt.show()
+def find_closest_point(point_list, given_point):
+    min_distance = float('inf')
+    closest_point = None
+    for point in point_list:
+        distance = find_distance(point, given_point)
+        if distance < min_distance:
+            min_distance = distance
+            closest_point = point
+            
+    return (closest_point, min_distance)
+
+def get_distance(png_path, point):
+    track = get_track(png_path)
+    if not (point in track):
+         raise Exception("Point not on track")
+    else:
+        edge_list = get_edge(png_path)
+
+        return find_closest_point(edge_list, point)
+
+
+
+# edge_list = get_edge("./maps/loop1.png")
+
+# print(get_distance("./maps/loop1.png", (102,110)))
+
+# for point in edge_list:
+#     plt.scatter(point[0], point[1], c='black', s=1)
+# plt.scatter(102, 110, c='red', s=4)
+# plt.scatter(112, 125, c='green', s=4)
+# plt.title('Image with Edge Points')
+# plt.show()
