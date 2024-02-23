@@ -152,6 +152,42 @@ def graphWindowCallback(renderer):
     graphWindow.flip()
     renderer.switch_to()
 
+# Initialize LIDAR point window
+pointWindow = pyglet.window.Window(480, 480)
+pointBatch = pyglet.graphics.Batch()
+centerPoint = np.array([240, 100])
+scale = 20
+
+centerCircle = pyglet.shapes.Circle(0, 0, 3, color=(255, 0, 255), batch=pointBatch)
+centerCircle.position = centerPoint
+
+pointWindowObjs = []
+for i in range(lidar_sensing.numObservations):
+    obsPoint = pyglet.shapes.Circle(0,0, 1, color=(255, 255, 255), batch=pointBatch)
+    obsPoint.visible = False
+    pointWindowObjs.append(obsPoint)
+
+def pointWindowCallback(renderer):
+    if nSteps % 10 == 0:
+        for i in range(0, len(obs["scans"][0])):
+            point = pointWindowObjs[i]
+            distance = obs["scans"][0][i]
+            point.visible = True
+            angle = planners.index2Angle(i)
+            point.position = centerPoint + scale*distance*np.array([np.cos(angle), np.sin(angle)])
+
+    pointWindow.switch_to()
+    pointWindow.dispatch_events()
+    pointWindow.dispatch_event("on_draw")
+    pointWindow.flip()
+    renderer.switch_to()
+
+@pointWindow.event
+def on_draw():
+    pointWindow.clear()
+    pointBatch.draw()
+
+# Add render callbacks
 def renderCallback(renderer):
     for i, initializedPlanner in enumerate(initializedPlanners[:numCars]):
         if callable(getattr(initializedPlanner, "render", None)):
@@ -160,6 +196,7 @@ def renderCallback(renderer):
             initializedPlanner.render(racecar_env, renderer, i, currentLidarModel)
 
 racecar_env.add_render_callback(graphWindowCallback)
+racecar_env.add_render_callback(pointWindowCallback)
 racecar_env.add_render_callback(renderCallback)
 
 # simulation loop
