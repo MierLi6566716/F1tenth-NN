@@ -13,7 +13,7 @@ import bubble_planner
 numCars = 1
 positions = [[-1, 1, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 # positions = [[-1, 1, 3*math.pi/4], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
-plannerModels = [planners.LidarMapPlanner, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
+plannerModels = [planners.PurePursuitDemo, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
 # mapName = "TRACK_1"
 mapName = "OBSTACLES2"
 # mapName = "circle"
@@ -169,7 +169,7 @@ for i in range(lidar_sensing.numObservations):
 
 def pointWindowCallback(renderer):
     if nSteps % 10 == 0:
-        for i in range(0, len(obs["scans"][0])):
+        for i in range(0, len(obs["scans"][0]), 10):
             point = pointWindowObjs[i]
             distance = obs["scans"][0][i]
             point.visible = True
@@ -193,11 +193,12 @@ def renderCallback(renderer):
         if callable(getattr(initializedPlanner, "render", None)):
             if not initializedPlanner.ShapesInitialized:
                 initializedPlanner.initShapes(renderer)
-            initializedPlanner.render(racecar_env, renderer, i, currentLidarModel)
+            initializedPlanner.render(racecar_env, renderer, i, currentLidarModel, mousePos)
 
 racecar_env.add_render_callback(graphWindowCallback)
 racecar_env.add_render_callback(pointWindowCallback)
 racecar_env.add_render_callback(renderCallback)
+mousePos = np.array([0, 0])
 
 # simulation loop
 lap_time = 0.
@@ -221,7 +222,7 @@ while not done:
     for i in range(numCars):
         if not keyboard.is_pressed("space"):
             actions.append(defaultPlanner.plan(obs['scans'][i]))
-            initializedPlanners[i].plan(obs['scans'][i], currentLidarModel)
+            initializedPlanners[i].plan(obs['scans'][i], currentLidarModel, mousePos)
         else:
             actions.append(initializedPlanners[i].plan(obs['scans'][i], currentLidarModel))
 
@@ -231,6 +232,17 @@ while not done:
     obs, step_reward, done, info = racecar_env.step(np.array(actions))
 
     racecar_env.render(mode='human')
+    if nSteps == 0:
+        @racecar_env.renderer.event
+        def on_mouse_motion(x, y, dx, dy):
+            zoom = racecar_env.renderer.zoom_level
+            mousePos[0], mousePos[1] = racecar_env.renderer.left + x*zoom, racecar_env.renderer.bottom + y*zoom
+
+        @racecar_env.renderer.event
+        def on_mouse_scroll(x, y, dx, dy):
+            zoom = racecar_env.renderer.zoom_level
+            mousePos[0], mousePos[1] = racecar_env.renderer.left + x*zoom, racecar_env.renderer.bottom + y*zoom
+
 
     lap_time += step_reward
     nSteps += 1

@@ -93,6 +93,32 @@ class WallFollowingPlannerDistance:
         speedInterpolation = 2*abs(control)/np.pi
         return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
+class PurePursuitDemo:
+    def __init__(self):
+        self.ShapesInitialized = False
+        self.TargetPoint = np.array([0., 0.])
+
+    def initShapes(self, renderer):
+        self.TargetCircle = shapes.Circle(0, 0, 8, color=(0, 255, 255), batch=renderer.batch)
+        self.TargetCircle.visible = False
+        self.ShapesInitialized = True
+
+    def render(self, env, renderer, agentIndex, lidarModel, mousePos):
+        self.TargetCircle.visible = True
+        self.TargetCircle.position = mousePos
+
+        y = polar2Rect(1, env.poses_theta[agentIndex])
+        x = np.array([y[1], -y[0]])
+        carRot = np.column_stack([x, y])
+        carPos = np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
+        self.TargetPoint = carRot.transpose().dot(mousePos/50 - carPos)
+
+    def plan(self, obs, lidarModel):
+        angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
+        speedInterpolation = 2*abs(angle)/np.pi
+        # speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
+        return [angle, 2]
+
 class LidarMapPlanner:
     NUM_TARGET_POINTS = 40
     FOLLOW_DISTANCE = 16
@@ -119,7 +145,7 @@ class LidarMapPlanner:
 
         self.ShapesInitialized = True
 
-    def render(self, env, renderer, agentIndex, lidarModel):
+    def render(self, env, renderer, agentIndex, lidarModel, mousePos):
 
         # Position and rotation of lidar model
         lidarModelForwardDir = polar2Rect(1, env.poses_theta[agentIndex] - lidarModel[2])
@@ -503,7 +529,7 @@ class WallFollowingPointFollow:
 
         return [angle/2, speed]
 
-    def render(self, env, renderer, agentIndex, lidarModel):
+    def render(self, env, renderer, agentIndex, lidarModel, mousePos):
 
         # Position and rotation matrix of car
         carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
