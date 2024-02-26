@@ -212,10 +212,10 @@ while not done:
         continue
 
     # update lidar model
-    if nSteps % 10 == 0:
-        currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationError(obs['scans'][0], currentLidarModel)
-        # currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
-        textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}\nerror = {minimizationRes.fun:.3f}"
+    # if nSteps % 10 == 0:
+    #     currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationError(obs['scans'][0], currentLidarModel)
+    #     # currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
+    #     textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}\nerror = {minimizationRes.fun:.3f}"
 
     # get action based on the observation
     actions = []

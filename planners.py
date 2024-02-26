@@ -94,6 +94,7 @@ class WallFollowingPlannerDistance:
         return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
 class PurePursuitDemo:
+    LENGTH = 0.58
     def __init__(self):
         self.ShapesInitialized = False
         self.TargetPoint = np.array([0., 0.])
@@ -101,23 +102,54 @@ class PurePursuitDemo:
     def initShapes(self, renderer):
         self.TargetCircle = shapes.Circle(0, 0, 8, color=(0, 255, 255), batch=renderer.batch)
         self.TargetCircle.visible = False
+        self.TestPoint = shapes.Circle(0, 0, 2, color=(0, 255, 255), batch=renderer.batch)
+        self.TestPoint.visible = False
+        self.ArcPath = shapes.Arc(0, 0, 34, segments=1000, color=(255, 255, 255), batch=renderer.batch)
+        self.ArcPath.visible = False
+        self.LinePath = shapes.Line(0, 0, 0, 0, 1, color=(255, 255, 255), batch=renderer.batch)
+        self.LinePath.visible = False
         self.ShapesInitialized = True
 
     def render(self, env, renderer, agentIndex, lidarModel, mousePos):
         self.TargetCircle.visible = True
+        self.ArcPath.visible = True
+        # self.TestPoint.visible = True
         self.TargetCircle.position = mousePos
 
         y = polar2Rect(1, env.poses_theta[agentIndex])
         x = np.array([y[1], -y[0]])
         carRot = np.column_stack([x, y])
         carPos = np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
-        self.TargetPoint = carRot.transpose().dot(mousePos/50 - carPos)
+        carBackPos = carPos - self.LENGTH/2*y
+        carFrontPos = carPos + self.LENGTH/2*y
+        self.TargetPoint = carRot.transpose().dot(mousePos/50 - carFrontPos)
+
+        if np.abs(np.dot((mousePos/50 - carBackPos)/np.linalg.norm(mousePos/50 - carBackPos), y) - 1) < 1e-3:
+            self.LinePath.visible = True
+            self.ArcPath.visible = False
+            self.LinePath.position = (*carBackPos*50, *mousePos)
+        else:
+            self.LinePath.visible = False
+            self.ArcPath.visible = True
+            a = mousePos[0]/50
+            b = mousePos[1]/50
+            c = carBackPos[0]
+            d = carBackPos[1]
+            theta = np.pi/2 + env.poses_theta[agentIndex]
+            r = (a*a + b*b - 2*a*c + c*c - 2*b*d + d*d)/(2*(a*np.cos(theta) - c*np.cos(theta) + b*np.sin(theta) - d*np.sin(theta)))
+            self.TestPoint.position = 50*(carBackPos - r*x)
+            self.ArcPath.position = 50*(carBackPos - r*x)
+            self.ArcPath._radius = 50*r
+            self.ArcPath._update_position()
 
     def plan(self, obs, lidarModel):
-        angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
+        # angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
+        targetPoint = self.TargetPoint + np.array([0, self.LENGTH]) # relative to back of car
+        angle = np.arctan2(-targetPoint[0], targetPoint[1])
+        distance = np.linalg.norm(targetPoint)
         speedInterpolation = 2*abs(angle)/np.pi
         # speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
-        return [angle, 2]
+        return [np.arctan(2*self.LENGTH*np.sin(angle)/distance), 2]
 
 class LidarMapPlanner:
     NUM_TARGET_POINTS = 40
