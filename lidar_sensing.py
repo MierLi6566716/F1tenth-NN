@@ -47,6 +47,13 @@ def straightTrackDistance(angle, w, p, rot):
     elif (-np.pi/2 <= globalRot < np.pi/2) or (3*np.pi/2 <= globalRot < 5*np.pi/2):
         return (w - p)/np.cos(globalRot)
 
+def nonParallelTrackDistance(angle, w, p, rot, theta):
+    globalRot = (rot + angle) % (2*np.pi)
+    if (-3*np.pi/2 <= globalRot < -np.pi/2) or (np.pi/2 <= globalRot < 3*np.pi/2):
+        return -p/np.cos(globalRot)
+    elif (-np.pi/2 <= globalRot < np.pi/2) or (3*np.pi/2 <= globalRot < 5*np.pi/2):
+        return (np.sin(np.pi/2-angle)*(w-p))/(np.cos(rot-theta+angle))
+
 def curvedTrackDistance(angle, w, p, rot, curvature):
     curvature = np.clip(curvature, (-2/w)*0.99, (2/w)*0.99)
 
