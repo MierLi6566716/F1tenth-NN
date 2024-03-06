@@ -63,13 +63,13 @@ def get_distance(png_path, point):
 
 
 
-# edge_list = get_edge("./maps/loop1.png")
+edge_list = get_edge("./maps/loop1.png")
+track = get_track("./maps/loop1.png")
 
 # print(get_distance("./maps/loop1.png", (102,110)))
-
-# for point in edge_list:
-#     plt.scatter(point[0], point[1], c='black', s=1)
+for point in edge_list:
+    plt.scatter(point[0], point[1], c='black', s=0.1)
 # plt.scatter(102, 110, c='red', s=4)
 # plt.scatter(112, 125, c='green', s=4)
-# plt.title('Image with Edge Points')
-# plt.show()
+plt.title('Image with Edge Points')
+plt.show()
