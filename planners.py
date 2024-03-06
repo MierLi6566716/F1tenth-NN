@@ -108,13 +108,29 @@ class PurePursuitDemo:
         self.ArcPath.visible = False
         self.LinePath = shapes.Line(0, 0, 0, 0, 1, color=(255, 255, 255), batch=renderer.batch)
         self.LinePath.visible = False
+        self.LeftWallLine = shapes.Line(0, 0, 0, 0, width=2, color=(0, 255, 0), batch=renderer.batch)
+        self.RightWallLine = shapes.Line(0, 0, 0, 0, width=2, color=(0, 255, 0), batch=renderer.batch)
         self.ShapesInitialized = True
 
+
     def render(self, env, renderer, agentIndex, lidarModel, mousePos):
+
+        # Wall positions
+        lidarModelForwardDir = polar2Rect(1, env.poses_theta[agentIndex] - lidarModel[2])
+        carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
+        lidarModelRot = np.column_stack([np.array([lidarModelForwardDir[1], -lidarModelForwardDir[0]]), lidarModelForwardDir])
+        self.LeftWallLine.visible = True
+        self.RightWallLine.visible = True
+        wallLength = 20 * 50
+        wallOffset = np.array([0, wallLength/2])
+        leftWall = 50*np.array([-lidarModel[1], 0])
+        rightWall = 50*np.array([lidarModel[0] - lidarModel[1], 0])
+        self.LeftWallLine.position = (*(carPos + lidarModelRot.dot(leftWall - wallOffset)), *(carPos + lidarModelRot.dot(leftWall + wallOffset)))
+        self.RightWallLine.position = (*(carPos + lidarModelRot.dot(rightWall - wallOffset)), *(carPos + lidarModelRot.dot(rightWall + wallOffset)))
+
         self.TargetCircle.visible = True
         self.ArcPath.visible = True
         # self.TestPoint.visible = True
-        self.TargetCircle.position = mousePos
 
         y = polar2Rect(1, env.poses_theta[agentIndex])
         x = np.array([y[1], -y[0]])
@@ -123,16 +139,18 @@ class PurePursuitDemo:
         carBackPos = carPos - self.LENGTH/2*y
         carFrontPos = carPos + self.LENGTH/2*y
         self.TargetPoint = carRot.transpose().dot(mousePos/50 - carFrontPos)
+        targetPointAbsPos = carFrontPos + carRot.dot(self.TargetPoint)
+        self.TargetCircle.position = 50 * targetPointAbsPos
 
-        if np.abs(np.dot((mousePos/50 - carBackPos)/np.linalg.norm(mousePos/50 - carBackPos), y) - 1) < 1e-3:
+        if np.abs(np.dot((targetPointAbsPos - carBackPos)/np.linalg.norm(targetPointAbsPos - carBackPos), y) - 1) < 1e-3:
             self.LinePath.visible = True
             self.ArcPath.visible = False
-            self.LinePath.position = (*carBackPos*50, *mousePos)
+            self.LinePath.position = (*carBackPos*50, *(50*targetPointAbsPos))
         else:
             self.LinePath.visible = False
             self.ArcPath.visible = True
-            a = mousePos[0]/50
-            b = mousePos[1]/50
+            a = targetPointAbsPos[0]
+            b = targetPointAbsPos[1]
             c = carBackPos[0]
             d = carBackPos[1]
             theta = np.pi/2 + env.poses_theta[agentIndex]
