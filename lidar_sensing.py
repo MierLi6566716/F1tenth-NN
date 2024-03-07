@@ -226,3 +226,9 @@ def minimizeEstimationErrorStraight(obs, prev=[3,1.5,0,0]):
         print(res)
         return res.x, res, filteredIndices
 
+model = load_model("lidar_model.keras")
+def getModelOutput(obs):
+    filteredObs = obs[::obsIndexStep]
+    lidarDistances = np.array(filteredObs).reshape((1, len(filteredObs)))
+    val = model.predict(lidarDistances, verbose=0)[0]
+    return val
