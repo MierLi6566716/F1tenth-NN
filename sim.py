@@ -13,9 +13,9 @@ import bubble_planner
 numCars = 1
 positions = [[-1, 1, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 # positions = [[-1, 1, 3*math.pi/4], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
-plannerModels = [planners.PurePursuitDemo, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
-# mapName = "TRACK_1"
-mapName = "OBSTACLES2"
+plannerModels = [planners.PurePursuit, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
+mapName = "TRACK_1"
+# mapName = "OBSTACLES2"
 # mapName = "circle"
 mapExt = "png"
 
@@ -139,11 +139,11 @@ updateHorizontalLinePositions(horizontalLines, [0, 5, 10, 15])
 def graphWindowCallback(renderer):
     if nSteps % 10 == 0:
         updatePointPositions(obsPoints, obs["scans"][0])
-        updatePointPositions(modelPoints, lambda angle: lidar_sensing.lidarDistance(angle, currentLidarModel[0], currentLidarModel[1], currentLidarModel[2], currentLidarModel[3]))
+        updatePointPositions(modelPoints, lambda angle: lidar_sensing.straightTrackDistance(angle, currentLidarModel[0], currentLidarModel[1], currentLidarModel[2]))
         updateVerticalLinePositions(filteredIndicesLines, filteredIndices)
         if testModelVisible:
             # updatePointPositions(testModelPoints, lambda angle: lidar_sensing.lidarDistance(angle, 3, 0.8, 0, 0.5))
-            updatePointPositions(testModelPoints, lambda angle: lidar_sensing.lidarDistance(angle, 3, 0.6, 0, 0.01))
+            updatePointPositions(testModelPoints, lambda angle: lidar_sensing.straightTrackDistance(angle, 3, 0.6, 0))
         updateAxes()
 
     graphWindow.switch_to()
@@ -212,10 +212,11 @@ while not done:
         continue
 
     # update lidar model
-    # if nSteps % 10 == 0:
-    #     currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationError(obs['scans'][0], currentLidarModel)
-    #     # currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
-    #     textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}\nerror = {minimizationRes.fun:.3f}"
+    if nSteps % 10 == 0:
+        currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationErrorStraight(obs['scans'][0], currentLidarModel)
+        # currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
+        # textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}\nerror = {minimizationRes.fun:.3f}"
+        textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\nerror = {minimizationRes.fun:.3f}"
 
     # get action based on the observation
     actions = []

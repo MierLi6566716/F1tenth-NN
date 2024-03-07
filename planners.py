@@ -93,8 +93,11 @@ class WallFollowingPlannerDistance:
         speedInterpolation = 2*abs(control)/np.pi
         return [control, self.MAX_SPEED*(1 - speedInterpolation) + self.MIN_SPEED*speedInterpolation]
 
-class PurePursuitDemo:
+class PurePursuit:
     LENGTH = 0.58
+    LOOKAHEAD_DIST = 1.5
+    MAX_SPEED = 8
+    MIN_SPEED = 4
     def __init__(self):
         self.ShapesInitialized = False
         self.TargetPoint = np.array([0., 0.])
@@ -138,7 +141,7 @@ class PurePursuitDemo:
         carPos = np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
         carBackPos = carPos - self.LENGTH/2*y
         carFrontPos = carPos + self.LENGTH/2*y
-        self.TargetPoint = carRot.transpose().dot(mousePos/50 - carFrontPos)
+        # self.TargetPoint = carRot.transpose().dot(mousePos/50 - carFrontPos)
         targetPointAbsPos = carFrontPos + carRot.dot(self.TargetPoint)
         self.TargetCircle.position = 50 * targetPointAbsPos
 
@@ -162,12 +165,21 @@ class PurePursuitDemo:
 
     def plan(self, obs, lidarModel):
         # angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
+        w, pos, rot = lidarModel[0], lidarModel[1], lidarModel[2]
+        targetPoint = np.array([w / 2, self.LOOKAHEAD_DIST]) # this is relative to track's coordinate frame
+        carRotX = np.array([np.cos(rot), np.sin(rot)])
+        carRotY = np.array([np.cos(rot + np.pi/2), np.sin(rot + np.pi/2)])
+        carRot = np.column_stack([carRotX, carRotY])
+        self.TargetPoint = carRot.transpose().dot(targetPoint - np.array([pos, 0]))
         targetPoint = self.TargetPoint + np.array([0, self.LENGTH]) # relative to back of car
         angle = np.arctan2(-targetPoint[0], targetPoint[1])
         distance = np.linalg.norm(targetPoint)
-        speedInterpolation = 2*abs(angle)/np.pi
-        # speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
-        return [np.arctan(2*self.LENGTH*np.sin(angle)/distance), 2]
+        steeringAngle = np.arctan(2*self.LENGTH*np.sin(angle)/distance)
+
+        speedInterpolation = 2*abs(steeringAngle)/np.pi
+        speed = self.MAX_SPEED + speedInterpolation*(self.MIN_SPEED - self.MAX_SPEED)
+
+        return [steeringAngle, speed]
 
 class LidarMapPlanner:
     NUM_TARGET_POINTS = 40

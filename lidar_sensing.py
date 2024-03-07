@@ -5,7 +5,7 @@ from planners import index2Angle
 from keras.models import load_model
 
 numObservations = 1080
-obsIndexStep = 50 # Lower number of observations to reduce computation
+obsIndexStep = 10 # Lower number of observations to reduce computation
 
 # Determine distance bewteen an angle from a point and a circle
 def distanceToCircle(curvature, pos, angle):
@@ -117,7 +117,7 @@ def errorFunction(x, obs, filteredIndices, straightLine):
         for i in range(0, len(obs), obsIndexStep):
             observedReading = obs[i]
             angle = index2Angle(i)
-            idealReading = lidarDistance(angle, x[0], x[1], x[2], 0 if straightLine else x[3])
+            idealReading = straightTrackDistance(angle, x[0], x[1], x[2])
             squaredErr = (idealReading - observedReading)**2
             squaredErrs += min(squaredErr, 15)
     return squaredErrs
@@ -204,4 +204,25 @@ def minimizeEstimationError(obs, prev=[3,1.5,0,0]):
         print(res)
         return x, res, filteredIndices
 
+def minimizeEstimationErrorStraight(obs, prev=[3,1.5,0,0]):
+    filteredIndices = set()
+    padding = 1
+    for i in range(len(obs) - 1):
+        current = obs[i]
+        next = obs[i + 1]
+        if abs(current - next) > 2 or current > 30:
+            nearestIncrement = int(np.around(i/obsIndexStep, decimals=0)*obsIndexStep)
+            for i in range(-padding, padding + 1):
+                filteredIndices.add(nearestIncrement + i*obsIndexStep)
+
+    res = minimize(errorFunction, prev, args=(obs, filteredIndices, True), method='Nelder-Mead')
+    if res.success:
+        prevFailed = False
+        prevRes = res.x
+        return res.x, res, filteredIndices
+    else:
+        prevFailed = True
+        warn("Minimzation failed")
+        print(res)
+        return res.x, res, filteredIndices
 
