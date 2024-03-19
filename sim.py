@@ -11,10 +11,11 @@ import os
 import bubble_planner
 
 numCars = 1
-positions = [[-1, 1, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
+# positions = [[-1, 1, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 # positions = [[-1, 1, 3*math.pi/4], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
+positions = [[0, 0, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 plannerModels = [planners.PurePursuit, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
-mapName = "TRACK_1"
+mapName = "Straight"
 # mapName = "OBSTACLES2"
 # mapName = "circle"
 mapExt = "png"
@@ -136,6 +137,16 @@ currentLidarModel = [3, 0.2, 0, 0]
 filteredIndices = set()
 updateHorizontalLinePositions(horizontalLines, [0, 5, 10, 15])
 
+# RNG for lidar sensing noise
+seed = 1234
+lidarModelNoiseRNG = np.random.default_rng(seed)
+positionNoise = 0.5
+rotNoise = 0.05*np.pi
+def applyNoise(lidarModel):
+    currentLidarModel[0] += lidarModelNoiseRNG.uniform(-positionNoise, positionNoise)
+    currentLidarModel[1] += lidarModelNoiseRNG.uniform(-positionNoise, positionNoise)
+    currentLidarModel[2] += lidarModelNoiseRNG.uniform(-rotNoise, rotNoise)
+
 def graphWindowCallback(renderer):
     if nSteps % 10 == 0:
         updatePointPositions(obsPoints, obs["scans"][0])
@@ -214,6 +225,10 @@ while not done:
     # update lidar model
     if nSteps % 10 == 0:
         currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationErrorStraight(obs['scans'][0], currentLidarModel)
+
+        # Add noise
+        applyNoise(currentLidarModel)
+
         # currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
         # textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\ncurvature = {currentLidarModel[3]:.3f}\nerror = {minimizationRes.fun:.3f}"
         textLabel.text = f"w = {currentLidarModel[0]:.3f}\np = {currentLidarModel[1]:.3f}\nθ = {currentLidarModel[2]/np.pi:.3f} π\nerror = {minimizationRes.fun:.3f}"
