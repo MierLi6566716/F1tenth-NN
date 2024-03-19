@@ -103,7 +103,7 @@ class PurePursuit:
         self.TargetPoint = np.array([0., 0.])
 
     def initShapes(self, renderer):
-        self.TargetCircle = shapes.Circle(0, 0, 8, color=(0, 255, 255), batch=renderer.batch)
+        self.TargetCircle = shapes.Circle(0, 0, 4, color=(0, 255, 255), batch=renderer.batch)
         self.TargetCircle.visible = False
         self.TestPoint = shapes.Circle(0, 0, 2, color=(0, 255, 255), batch=renderer.batch)
         self.TestPoint.visible = False
@@ -113,6 +113,9 @@ class PurePursuit:
         self.LinePath.visible = False
         self.LeftWallLine = shapes.Line(0, 0, 0, 0, width=2, color=(0, 255, 0), batch=renderer.batch)
         self.RightWallLine = shapes.Line(0, 0, 0, 0, width=2, color=(0, 255, 0), batch=renderer.batch)
+
+        self.CarPathHistMarkers = []
+        self.TargetPointHistMarkers = []
         self.ShapesInitialized = True
 
 
@@ -122,8 +125,8 @@ class PurePursuit:
         lidarModelForwardDir = polar2Rect(1, env.poses_theta[agentIndex] - lidarModel[2])
         carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
         lidarModelRot = np.column_stack([np.array([lidarModelForwardDir[1], -lidarModelForwardDir[0]]), lidarModelForwardDir])
-        self.LeftWallLine.visible = True
-        self.RightWallLine.visible = True
+        self.LeftWallLine.visible = False
+        self.RightWallLine.visible = False
         wallLength = 20 * 50
         wallOffset = np.array([0, wallLength/2])
         leftWall = 50*np.array([-lidarModel[1], 0])
@@ -162,6 +165,17 @@ class PurePursuit:
             self.ArcPath.position = 50*(carBackPos - r*x)
             self.ArcPath._radius = 50*r
             self.ArcPath._update_position()
+        self.LinePath.visible = False
+        self.ArcPath.visible = False
+
+        # Add to history plots
+        newTargetCircle = shapes.Circle(0, 0, 1, color=(0, 255, 0), batch=renderer.batch)
+        newTargetCircle.position = self.TargetCircle.position
+        currentCarPosCircle = shapes.Circle(0, 0, 1, color=(255, 255, 255), batch=renderer.batch)
+        currentCarPosCircle.position = 50*carPos
+        self.TargetPointHistMarkers.append(newTargetCircle)
+        self.CarPathHistMarkers.append(currentCarPosCircle)
+
 
     def plan(self, obs, lidarModel):
         # angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
