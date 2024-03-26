@@ -40,19 +40,25 @@ def exteriorPointAngleLimit(curvature, pos):
     return np.arcsin(1/(curvature * (1/curvature - pos)))
 
 # Given angle, width, position, car rotation, determine what the lidar reading should be under the approximation
-def straightTrackDistance(angle, w, p, rot):
+def straightTrackDistance(angle, w, p, rot, cap):
     globalRot = (rot + angle) % (2*np.pi)
     if (-3*np.pi/2 <= globalRot < -np.pi/2) or (np.pi/2 <= globalRot < 3*np.pi/2):
-        return -p/np.cos(globalRot)
+        result = -p/np.cos(globalRot)
     elif (-np.pi/2 <= globalRot < np.pi/2) or (3*np.pi/2 <= globalRot < 5*np.pi/2):
-        return (w - p)/np.cos(globalRot)
+        result = (w - p)/np.cos(globalRot)
+    return SetCap(result,cap)
 
-def NonParallelTrackDistance(angle, w, p, rot, theta):
+def NonParallelTrackDistance(angle, w, p, rot, theta, cap):
     globalRot = (rot + angle) % (2*np.pi)
     if (-3*np.pi/2 <= globalRot < -np.pi/2) or (np.pi/2 <= globalRot < 3*np.pi/2):
-        return -p/np.cos(globalRot)
+        result = -p/np.cos(globalRot)
     elif (-np.pi/2 <= globalRot < np.pi/2) or (3*np.pi/2 <= globalRot < 5*np.pi/2):
-        return (np.sin(np.pi/2-angle)*(w-p))/(np.cos(rot-theta+angle))
+        result = (np.sin(np.pi/2-angle)*(w-p))/(np.cos(rot-theta+angle))
+    return SetCap(result,cap)
+       
+def SetCap(a, cap):
+    result = min(a, cap)
+    return result
 
 def curvedTrackDistance(angle, w, p, rot, curvature):
     curvature = np.clip(curvature, (-2/w)*0.99, (2/w)*0.99)
@@ -90,12 +96,12 @@ def curvedTrackDistance(angle, w, p, rot, curvature):
                 print(f"outer after inner distance is nan, radius = {r2}, outerDistance = {outerDistance}, outerAngle = {outerAngle/np.pi} π, limit = {limit/np.pi} π, actual angle = {angle/np.pi} π")
         return val
 
-def lidarDistance(angle, w, p, rot, theta, curvature):
+def lidarDistance(angle, w, p, rot, theta, curvature, cap=10):
     globalAngle = rot + angle
     if abs(curvature) >= 0.001 and np.sin(globalAngle) > 0:
         return curvedTrackDistance(angle, w, p, rot, curvature)
     else:
-        return NonParallelTrackDistance(angle, w, p, rot, theta)
+        return NonParallelTrackDistance(angle, w, p, rot, theta, cap)
         # return straightTrackDistance(angle, w, p, rot)
 
 def errorFunction(x, obs, filteredIndices, straightLine):
