@@ -140,12 +140,11 @@ updateHorizontalLinePositions(horizontalLines, [0, 5, 10, 15])
 # RNG for lidar sensing noise
 seed = 1234
 lidarModelNoiseRNG = np.random.default_rng(seed)
-positionNoise = 0.5
-rotNoise = 0.05*np.pi
+noise = 0
 def applyNoise(lidarModel):
-    currentLidarModel[0] += lidarModelNoiseRNG.uniform(-positionNoise, positionNoise)
-    currentLidarModel[1] += lidarModelNoiseRNG.uniform(-positionNoise, positionNoise)
-    currentLidarModel[2] += lidarModelNoiseRNG.uniform(-rotNoise, rotNoise)
+    currentLidarModel[0] += noise*lidarModelNoiseRNG.uniform(-abs(currentLidarModel[0]), abs(currentLidarModel[0]))
+    currentLidarModel[1] += noise*lidarModelNoiseRNG.uniform(-abs(currentLidarModel[1]), abs(currentLidarModel[1]))
+    currentLidarModel[2] += noise*lidarModelNoiseRNG.uniform(-abs(currentLidarModel[2]), abs(currentLidarModel[2]))
 
 def graphWindowCallback(renderer):
     if nSteps % 10 == 0:
