@@ -1,6 +1,6 @@
 import numpy as np
 import tensorflow as tf
-from keras import models, layers
+from keras import models, layers, regularizers
 import tqdm
 
 from lidar_sensing import lidarDistance
@@ -8,7 +8,7 @@ from lidar_sensing import numObservations
 from planners import index2Angle
 
 obsIndexStep = 1
-numSamples = 100000
+numSamples = 10000
 numStraightSamples = 0
 numTestSamples = 100
 numDistances = 0
@@ -26,7 +26,7 @@ for i in progressBar:
     w = 1 + np.random.rand()*4
     theta = (np.random.rand()*2 - 1)* np.pi/3
     p = np.random.rand()*w
-    rot = np.random.rand() * np.pi/2
+    rot = np.random.rand() * np.pi - np.pi/2
     # curvature = 0
     # if i < numSamples:
     #     curvature = np.random.rand() * 4/w - 2/w
@@ -82,3 +82,32 @@ np.savetxt("test.csv", np.column_stack((xTest, yTest)), delimiter=",", fmt="%.15
 # model.fit(xTrain, yTrain, epochs=50, verbose=1)
 # model.evaluate(xTest, yTest, verbose=1)
 # model.save("lidar_model.keras")
+
+model = models.Sequential([
+    layers.BatchNormalization(),
+    layers.Reshape((1080, 1,)),
+
+    layers.Conv1D(1, kernel_size=3, padding='valid'),
+    layers.ELU(),
+    #LeakyReLU(alpha=0.1),
+    layers.MaxPooling1D(pool_size=2),
+
+    layers.Conv1D(1, kernel_size=3, padding='valid'),
+    layers.ELU(),
+    #LeakyReLU(alpha=0.1),
+    layers.MaxPooling1D(pool_size=4),
+
+    layers.Flatten(),
+    layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+    layers.ELU(),
+    #LeakyReLU(alpha=0.1),
+
+    layers.Dense(3)
+])
+model.compile(optimizer='adam', loss='mean_squared_error',metrics=['accuracy'])
+model.build((32,1080))
+model.summary()
+model.fit(np.array(xTrain), np.array(yTrain), epochs=30, verbose=1)
+loss, acc = model.evaluate(xTest, yTest, verbose=1)
+print('Model accuracy: {:5.2f}%'.format(100 * acc))
+model.save("lidar_model.keras")

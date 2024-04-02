@@ -102,7 +102,7 @@ def lidarDistance(angle, w, p, rot, theta, curvature, cap=30):
         return curvedTrackDistance(angle, w, p, rot, curvature)
     else:
         return straightTrackDistance(angle, w, p, rot, cap)
-        # return straightTrackDistance(angle, w, p, rot)
+        # return NonParallelTrackDistance(angle, w, p, rot, theta)
 
 def errorFunction(x, obs, filteredIndices, straightLine):
     if not straightLine and (abs(x[3]) > 0.9* 2/x[0]) or (x[0] < 0) or (x[1] < 0) or (x[0] < x[1]): return np.inf
