@@ -125,8 +125,8 @@ class PurePursuit:
         lidarModelForwardDir = polar2Rect(1, env.poses_theta[agentIndex] - lidarModel[2])
         carPos = 50 * np.array([env.poses_x[agentIndex], env.poses_y[agentIndex]])
         lidarModelRot = np.column_stack([np.array([lidarModelForwardDir[1], -lidarModelForwardDir[0]]), lidarModelForwardDir])
-        self.LeftWallLine.visible = False
-        self.RightWallLine.visible = False
+        # self.LeftWallLine.visible = False
+        # self.RightWallLine.visible = False
         wallLength = 20 * 50
         wallOffset = np.array([0, wallLength/2])
         leftWall = 50*np.array([-lidarModel[1], 0])
@@ -136,7 +136,7 @@ class PurePursuit:
 
         self.TargetCircle.visible = True
         self.ArcPath.visible = True
-        # self.TestPoint.visible = True
+        self.TestPoint.visible = True
 
         y = polar2Rect(1, env.poses_theta[agentIndex])
         x = np.array([y[1], -y[0]])
@@ -165,8 +165,8 @@ class PurePursuit:
             self.ArcPath.position = 50*(carBackPos - r*x)
             self.ArcPath._radius = 50*r
             self.ArcPath._update_position()
-        self.LinePath.visible = False
-        self.ArcPath.visible = False
+        # self.LinePath.visible = False
+        # self.ArcPath.visible = False
 
         # Add to history plots
         newTargetCircle = shapes.Circle(0, 0, 1, color=(0, 255, 0), batch=renderer.batch)
@@ -177,7 +177,7 @@ class PurePursuit:
         self.CarPathHistMarkers.append(currentCarPosCircle)
 
 
-    def plan(self, obs, lidarModel):
+    def plan(self, obs, lidarModel, _=1):
         # angle = np.arctan2(-self.TargetPoint[0], self.TargetPoint[1])
         w, pos, rot = lidarModel[0], lidarModel[1], lidarModel[2]
         targetPoint = np.array([w / 2, self.LOOKAHEAD_DIST]) # this is relative to track's coordinate frame

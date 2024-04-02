@@ -8,7 +8,7 @@ from lidar_sensing import numObservations
 from planners import index2Angle
 
 obsIndexStep = 1
-numSamples = 1000
+numSamples = 100000
 numStraightSamples = 0
 numTestSamples = 100
 numDistances = 0

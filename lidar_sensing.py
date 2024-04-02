@@ -5,7 +5,7 @@ from planners import index2Angle
 from keras.models import load_model
 
 numObservations = 1080
-obsIndexStep = 10 # Lower number of observations to reduce computation
+obsIndexStep = 1 # Lower number of observations to reduce computation
 
 # Determine distance bewteen an angle from a point and a circle
 def distanceToCircle(curvature, pos, angle):
@@ -40,7 +40,7 @@ def exteriorPointAngleLimit(curvature, pos):
     return np.arcsin(1/(curvature * (1/curvature - pos)))
 
 # Given angle, width, position, car rotation, determine what the lidar reading should be under the approximation
-def straightTrackDistance(angle, w, p, rot, cap):
+def straightTrackDistance(angle, w, p, rot, cap=30):
     globalRot = (rot + angle) % (2*np.pi)
     if (-3*np.pi/2 <= globalRot < -np.pi/2) or (np.pi/2 <= globalRot < 3*np.pi/2):
         result = -p/np.cos(globalRot)
@@ -48,7 +48,7 @@ def straightTrackDistance(angle, w, p, rot, cap):
         result = (w - p)/np.cos(globalRot)
     return SetCap(result,cap)
 
-def NonParallelTrackDistance(angle, w, p, rot, theta, cap):
+def NonParallelTrackDistance(angle, w, p, rot, theta, cap=30):
     globalRot = (rot + angle) % (2*np.pi)
     if (-3*np.pi/2 <= globalRot < -np.pi/2) or (np.pi/2 <= globalRot < 3*np.pi/2):
         result = -p/np.cos(globalRot)
@@ -96,12 +96,12 @@ def curvedTrackDistance(angle, w, p, rot, curvature):
                 print(f"outer after inner distance is nan, radius = {r2}, outerDistance = {outerDistance}, outerAngle = {outerAngle/np.pi} π, limit = {limit/np.pi} π, actual angle = {angle/np.pi} π")
         return val
 
-def lidarDistance(angle, w, p, rot, theta, curvature, cap=10):
+def lidarDistance(angle, w, p, rot, theta, curvature, cap=30):
     globalAngle = rot + angle
     if abs(curvature) >= 0.001 and np.sin(globalAngle) > 0:
         return curvedTrackDistance(angle, w, p, rot, curvature)
     else:
-        return NonParallelTrackDistance(angle, w, p, rot, theta, cap)
+        return straightTrackDistance(angle, w, p, rot, cap)
         # return straightTrackDistance(angle, w, p, rot)
 
 def errorFunction(x, obs, filteredIndices, straightLine):
@@ -235,6 +235,10 @@ def minimizeEstimationErrorStraight(obs, prev=[3,1.5,0,0]):
 model = load_model("lidar_model.keras")
 def getModelOutput(obs):
     filteredObs = obs[::obsIndexStep]
+    # for i in range(len(obs)):
+        # obs[i] = min(obs[i], 30)
+
     lidarDistances = np.array(filteredObs).reshape((1, len(filteredObs)))
-    val = model.predict(lidarDistances, verbose=0)[0]
+    # val = model.predict(lidarDistances, verbose=0)[0]
+    val = model.predict(lidarDistances.reshape((1, 1080)))[0]
     return val
