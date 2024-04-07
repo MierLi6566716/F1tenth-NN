@@ -16,7 +16,7 @@ numCars = 1
 positions = [[0, 0, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 plannerModels = [planners.PurePursuit, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
 # mapName = "TRACK_1"
-mapName = "Straight"
+mapName = "TRACK_1"
 # mapName = "OBSTACLES2"
 # mapName = "circle"
 mapExt = "png"
@@ -225,7 +225,7 @@ while not done:
     # update lidar model
     if nSteps % 10 == 0:
         # currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationErrorStraight(obs['scans'][0], currentLidarModel)
-        currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
+        currentLidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0])
 
         # Add noise
         # applyNoise(currentLidarModel)
