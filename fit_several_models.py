@@ -109,14 +109,8 @@ def architecture(x):
             layers.ELU(),
             layers.MaxPooling1D(pool_size=2),
 
-            layers.Conv1D(1, kernel_size=3, padding='valid'),
-            layers.ELU(),
-            layers.MaxPooling1D(pool_size=4),
-
             layers.Flatten(),
             layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
-            layers.ELU(),
-            layers.Dense(32),
             layers.ELU(), 
             layers.Dense(1)
         ])
@@ -125,18 +119,12 @@ def architecture(x):
         model= models.Sequential([
             layers.BatchNormalization(),
             layers.Reshape((1080, 1,)),
-
-            layers.Conv1D(1, kernel_size=3, padding='valid'),
-            layers.ELU(),
-            layers.MaxPooling1D(pool_size=2),
-
-            layers.Conv1D(1, kernel_size=3, padding='valid'),
-            layers.ELU(),
-            layers.MaxPooling1D(pool_size=4),
-
             layers.Flatten(),
-            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+            
+            layers.Dense(128, kernel_regularizer=regularizers.l2(0.0001)),
             layers.ELU(),
+            layers.Dense(64),
+            layers.ELU(), 
             layers.Dense(32),
             layers.ELU(), 
             layers.Dense(1)
@@ -154,30 +142,7 @@ loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
 print('Model MSE: {mse}')
 model1.save("lidar_model1.keras")
 
-model2 = models.Sequential([
-    layers.BatchNormalization(),
-    layers.Reshape((1080, 1,)),
-
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-    layers.MaxPooling1D(pool_size=2),
-
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-    layers.MaxPooling1D(pool_size=4),
-
-    layers.Flatten(),
-    layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-
-    layers.Dense(32),
-    layers.ELU(), 
-
-    layers.Dense(1)
-])
+model2 = architecture(2)
 model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model2.build((32,1080))
 model2.summary()
@@ -186,29 +151,7 @@ loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
 print('Model MSE: {mse}')
 model2.save("lidar_model2.keras")
 
-model3 = models.Sequential([
-    layers.BatchNormalization(),
-    layers.Reshape((1080, 1,)),
-
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-    layers.MaxPooling1D(pool_size=2),
-
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-    layers.MaxPooling1D(pool_size=4),
-
-    layers.Flatten(),
-    layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-
-    layers.Dense(32),
-    layers.ELU(), 
-    layers.Dense(1)
-])
+model3 = architecture(3)
 model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model3.build((32,1080))
 model3.summary()
