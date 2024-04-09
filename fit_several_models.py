@@ -125,7 +125,7 @@ def architecture(x):
             layers.ELU(),
             layers.Dense(64),
             layers.ELU(), 
-            layers.Dense(32),
+            layers.Dense(16),
             layers.ELU(), 
             layers.Dense(1)
         ])
