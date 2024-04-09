@@ -76,30 +76,76 @@ np.savetxt("test2.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.
 np.savetxt("test3.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
 
 # Create and save models
+def architecture(x):
+    if x not in [1, 2, 3]:
+        raise ValueError("Input parameter must be 1, 2, or 3.")
+    if x == 1:
+        model= models.Sequential([
+            layers.BatchNormalization(),
+            layers.Reshape((1080, 1,)),
 
-model1 = models.Sequential([
-    layers.BatchNormalization(),
-    layers.Reshape((1080, 1,)),
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
 
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-    layers.MaxPooling1D(pool_size=2),
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
 
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-    layers.MaxPooling1D(pool_size=4),
+            layers.Flatten(),
+            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+            layers.Dense(32),
+            layers.ELU(), 
+            layers.Dense(1)
+        ])
+        return model
+    elif x == 2:
+        model= models.Sequential([
+            layers.BatchNormalization(),
+            layers.Reshape((1080, 1,)),
 
-    layers.Flatten(),
-    layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
-    layers.ELU(),
-    #LeakyReLU(alpha=0.1),
-    layers.Dense(32),
-    layers.ELU(), 
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
 
-    layers.Dense(1)
-])
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
+
+            layers.Flatten(),
+            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+            layers.Dense(32),
+            layers.ELU(), 
+            layers.Dense(1)
+        ])
+        return model
+    elif x == 3:
+        model= models.Sequential([
+            layers.BatchNormalization(),
+            layers.Reshape((1080, 1,)),
+
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
+
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
+
+            layers.Flatten(),
+            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+            layers.Dense(32),
+            layers.ELU(), 
+            layers.Dense(1)
+        ])
+        return model
+    else:
+        raise ValueError("Input parameter must be 1, 2, or 3.")
+
+model1 = architecture(1)
 model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model1.build((32,1080))
 model1.summary()
