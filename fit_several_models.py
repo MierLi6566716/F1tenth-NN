@@ -59,7 +59,8 @@ for i in progressBar:
     w = 1 + np.random.rand()*4
     theta = (np.random.rand()*2 - 1)* np.pi/3
     p = np.random.rand()*w
-    rot = np.random.rand() * np.pi/2
+    rot = np.random.rand() * np.pi - np.pi/2
+    #rot = np.random.rand() * np.pi/2
     # curvature = np.random.rand() * 4/w - 2/w
     curvature = 0
     yTest1[i, 0] = w
@@ -94,15 +95,17 @@ model1 = models.Sequential([
     layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
     layers.ELU(),
     #LeakyReLU(alpha=0.1),
+    layers.Dense(32),
+    layers.ELU(), 
 
     layers.Dense(1)
 ])
-model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['accuracy'])
+model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model1.build((32,1080))
 model1.summary()
-model1.fit(np.array(xTrain), np.array(yTrain1), epochs=10, verbose=1)
-loss, acc = model1.evaluate(xTest, yTest1, verbose=1)
-print('Model accuracy: {:5.2f}%'.format(100 * acc))
+model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
+loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
+print('Model MSE: {mse}')
 model1.save("lidar_model1.keras")
 
 model2 = models.Sequential([
@@ -124,14 +127,17 @@ model2 = models.Sequential([
     layers.ELU(),
     #LeakyReLU(alpha=0.1),
 
+    layers.Dense(32),
+    layers.ELU(), 
+
     layers.Dense(1)
 ])
-model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['accuracy'])
+model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model2.build((32,1080))
 model2.summary()
-model2.fit(np.array(xTrain), np.array(yTrain2), epochs=10, verbose=1)
-loss, acc = model2.evaluate(xTest, yTest2, verbose=1)
-print('Model accuracy: {:5.2f}%'.format(100 * acc))
+model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
+loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
+print('Model MSE: {mse}')
 model2.save("lidar_model2.keras")
 
 model3 = models.Sequential([
@@ -153,12 +159,14 @@ model3 = models.Sequential([
     layers.ELU(),
     #LeakyReLU(alpha=0.1),
 
+    layers.Dense(32),
+    layers.ELU(), 
     layers.Dense(1)
 ])
-model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['accuracy'])
+model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model3.build((32,1080))
 model3.summary()
-model3.fit(np.array(xTrain), np.array(yTrain3), epochs=10, verbose=1)
-loss, acc = model3.evaluate(xTest, yTest3, verbose=1)
-print('Model accuracy: {:5.2f}%'.format(100 * acc))
+model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
+loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
+print('Model MSE: {mse}')
 model3.save("lidar_model3.keras")
