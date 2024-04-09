@@ -2,6 +2,7 @@ import numpy as np
 import tensorflow as tf
 from keras import models, layers, regularizers
 import tqdm
+import os
 
 from lidar_sensing import lidarDistance
 from lidar_sensing import numObservations
@@ -82,7 +83,31 @@ def architecture(x):
     if x == 1:
         model= models.Sequential([
             layers.BatchNormalization(),
+        layers.Reshape((1080, 1,)),
+
+        layers.Conv1D(1, kernel_size=3, padding='valid'),
+        layers.ELU(),
+        layers.MaxPooling1D(pool_size=2),
+
+        layers.Conv1D(1, kernel_size=3, padding='valid'),
+        layers.ELU(),
+        layers.MaxPooling1D(pool_size=4),
+
+        layers.Flatten(),
+        layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+        layers.ELU(),
+
+        layers.Dense(3)
+        ])
+        return model
+    elif x == 2:
+        model= models.Sequential([
+            layers.BatchNormalization(),
             layers.Reshape((1080, 1,)),
+
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
 
             layers.Conv1D(1, kernel_size=3, padding='valid'),
             layers.ELU(),
@@ -93,24 +118,7 @@ def architecture(x):
             layers.MaxPooling1D(pool_size=4),
 
             layers.Flatten(),
-            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
-            layers.ELU(),
-            layers.Dense(32),
-            layers.ELU(), 
-            layers.Dense(1)
-        ])
-        return model
-    elif x == 2:
-        model= models.Sequential([
-            layers.BatchNormalization(),
-            layers.Reshape((1080, 1,)),
-
-            layers.Conv1D(1, kernel_size=3, padding='valid'),
-            layers.ELU(),
-            layers.MaxPooling1D(pool_size=2),
-
-            layers.Flatten(),
-            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.Dense(8, kernel_regularizer=regularizers.l2(0.0001)),
             layers.ELU(), 
             layers.Dense(1)
         ])
@@ -119,13 +127,21 @@ def architecture(x):
         model= models.Sequential([
             layers.BatchNormalization(),
             layers.Reshape((1080, 1,)),
-            layers.Flatten(),
-            
-            layers.Dense(128, kernel_regularizer=regularizers.l2(0.0001)),
+
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
             layers.ELU(),
-            layers.Dense(64),
-            layers.ELU(), 
-            layers.Dense(16),
+            layers.MaxPooling1D(pool_size=4),
+
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
+
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
+
+            layers.Flatten(),
+            layers.Dense(4, kernel_regularizer=regularizers.l2(0.0001)),
             layers.ELU(), 
             layers.Dense(1)
         ])
@@ -133,7 +149,7 @@ def architecture(x):
     else:
         raise ValueError("Input parameter must be 1, 2, or 3.")
 
-model1 = architecture(1)
+model1 = architecture(2)
 model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model1.build((32,1080))
 model1.summary()
@@ -151,7 +167,7 @@ loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
 print('Model MSE: {mse}')
 model2.save("lidar_model2.keras")
 
-model3 = architecture(3)
+model3 = architecture(2)
 model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
 model3.build((32,1080))
 model3.summary()
@@ -159,3 +175,7 @@ model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
 loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
 print('Model MSE: {mse}')
 model3.save("lidar_model3.keras")
+
+for i in range(1,4):
+    file_size = os.path.getsize(f'lidar_model{i}.keras')
+    print(f"Model {i} file size :", file_size/1024, "k_bytes")
