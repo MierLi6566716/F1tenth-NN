@@ -1,12 +1,29 @@
 import numpy as np
 import tensorflow as tf
 from keras import models, layers, regularizers
+from keras.metrics import MeanSquaredError
 import tqdm
 import os
 
 from lidar_sensing import lidarDistance
 from lidar_sensing import numObservations
 from planners import index2Angle
+
+#Define RMSE metric
+class RMSE(tf.keras.metrics.Metric):
+    def __init__(self, name="rmse", **kwargs):
+        super(RMSE, self).__init__(name=name, **kwargs)
+        self.mse = MeanSquaredError()
+
+    def update_state(self, x, y, sample_weight=None):
+        self.mse.update_state(x, y, sample_weight)
+
+    def result(self):
+        return tf.sqrt(self.mse.result())
+    
+    def reset_state(self):
+        self.mse.reset_state()
+
 
 obsIndexStep = 1
 numSamples = 10000
@@ -150,7 +167,7 @@ def architecture(x):
         raise ValueError("Input parameter must be 1, 2, or 3.")
 
 model1 = architecture(2)
-model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+model1.compile(optimizer='adam', loss='mean_squared_error',metrics=[RMSE()])
 model1.build((32,1080))
 model1.summary()
 model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
@@ -159,7 +176,7 @@ print('Model MSE: {mse}')
 model1.save("lidar_model1.keras")
 
 model2 = architecture(2)
-model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+model2.compile(optimizer='adam', loss='mean_squared_error',metrics=[RMSE()])
 model2.build((32,1080))
 model2.summary()
 model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
@@ -168,7 +185,7 @@ print('Model MSE: {mse}')
 model2.save("lidar_model2.keras")
 
 model3 = architecture(2)
-model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+model3.compile(optimizer='adam', loss='mean_squared_error',metrics=[RMSE()])
 model3.build((32,1080))
 model3.summary()
 model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
