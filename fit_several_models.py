@@ -1,15 +1,18 @@
 import numpy as np
 import tensorflow as tf
+from tensorflow import keras
 from keras import models, layers, regularizers
 from keras.metrics import MeanSquaredError
+from keras.utils import register_keras_serializable
 import tqdm
 import os
-
 from lidar_sensing import lidarDistance
 from lidar_sensing import numObservations
 from planners import index2Angle
 
+"""
 #Define RMSE metric
+@register_keras_serializable()
 class RMSE(tf.keras.metrics.Metric):
     def __init__(self, name="rmse", **kwargs):
         super(RMSE, self).__init__(name=name, **kwargs)
@@ -23,7 +26,7 @@ class RMSE(tf.keras.metrics.Metric):
     
     def reset_state(self):
         self.mse.reset_state()
-
+"""
 
 obsIndexStep = 1
 numSamples = 10000
@@ -225,7 +228,7 @@ change_model_size = [
 
 for i, config in enumerate(change_model_size, 1):
     model = architecture(**config)
-    model.compile(optimizer='adam', loss='mean_squared_error', metrics=[RMSE()])
+    model.compile(optimizer='adam', loss='mean_squared_error', metrics=[keras.metrics.RootMeanSquaredError()])
     model.build((32, 1080))
     model.summary()
     
