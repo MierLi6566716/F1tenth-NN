@@ -92,7 +92,7 @@ for i in progressBar:
 np.savetxt("test1.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
 np.savetxt("test2.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
 np.savetxt("test3.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
-
+"""
 # Create and save models
 def architecture(x):
     if x not in [1, 2, 3]:
@@ -196,3 +196,54 @@ model3.save("lidar_model3.keras")
 for i in range(1,4):
     file_size = os.path.getsize(f'lidar_model{i}.keras')
     print(f"Model {i} file size :", file_size/1024, "k_bytes")
+    """
+
+
+def architecture(conv_layers, dense_layers, pool_sizes, kernel_size=3, regularizer_value=0.0001):
+    model = models.Sequential([layers.BatchNormalization(), layers.Reshape((1080, 1,))])
+    
+    for i in range(conv_layers):
+        model.add(layers.Conv1D(1, kernel_size=kernel_size, padding='valid'))
+        model.add(layers.ELU())
+        if i < len(pool_sizes):
+            model.add(layers.MaxPooling1D(pool_size=pool_sizes[i]))
+
+    model.add(layers.Flatten())
+
+    for j in dense_layers:
+        model.add(layers.Dense(j, kernel_regularizer=regularizers.l2(regularizer_value)))
+        model.add(layers.ELU())
+    
+    model.add(layers.Dense(1))  
+    return model
+
+change_model_size = [
+    {'conv_layers': 2, 'dense_layers': [64], 'pool_sizes': [2, 4]},
+    {'conv_layers': 3, 'dense_layers': [8], 'pool_sizes': [4, 2, 4]},
+    {'conv_layers': 3, 'dense_layers': [4], 'pool_sizes': [4, 2, 4]},
+]
+
+for i, config in enumerate(change_model_size, 1):
+    model = architecture(**config)
+    model.compile(optimizer='adam', loss='mean_squared_error', metrics=[RMSE()])
+    model.build((32, 1080))
+    model.summary()
+    
+    if i == 1:
+        current_ytrain = yTrain1
+        current_ytest = yTest1
+    elif i == 2:
+        current_ytrain = yTrain2
+        current_ytest = yTest2
+    else:
+        current_ytrain = yTrain3
+        current_ytest = yTest3
+
+    model.fit(np.array(xTrain), np.array(current_ytrain), epochs=13, verbose=1)
+    loss, mse = model.evaluate(xTest, current_ytest, verbose=1)
+
+    print(f'Model {i} MSE: {mse}')
+    model.save(f"lidar_model{i}.keras")
+
+    file_size = os.path.getsize(f'lidar_model{i}.keras')
+    print(f"Model {i} file size: {file_size / 1024} k_bytes")
