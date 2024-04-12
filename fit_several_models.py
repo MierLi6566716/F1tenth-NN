@@ -100,7 +100,7 @@ np.savetxt("test3.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.
 def architecture(x):
     if x not in [1, 2, 3, 4, 5]:
         raise ValueError("Input parameter must be 1, 2, or 3.")
-    # 30 K-bytes
+    # 24 K-bytes
     if x == 1:
         model= models.Sequential([
             layers.Reshape((1080, 1)),
