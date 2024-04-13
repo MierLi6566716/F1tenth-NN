@@ -28,7 +28,8 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
 
     posStep = 1
     rotStep = np.pi/3
-    for positionOffset in np.arange(-3, 3 + posStep, posStep):
+    # for positionOffset in np.arange(-3, 3 + posStep, posStep):
+    for positionOffset in [-2.8, -2, -1, 0, 1, 2, 2.8]:
         for rotationOffset in np.arange(-np.pi/3, np.pi/3 + rotStep, rotStep):
             currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
             racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), map_ext="." + mapExt, num_agents=1)
@@ -44,7 +45,7 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
             progressBar = tqdm(total=plotTimeLength)
             simFinished = False
 
-            while lapTime < plotTimeLength or simFinished:
+            while lapTime < plotTimeLength and not simFinished:
                 if stepNumber % 10 == 0:
                     lidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], widthArchitecture, posArchitecture, rotArchitecture)
                 obs, stepReward, simFinished, info = racecar_env.step(np.array([planner.plan(obs, lidarModel)]))
@@ -63,16 +64,17 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
             print(f"Number of steps: {stepNumber}")
             print(f"Simulation done for position {positionOffset}, rotation {rotationOffset/np.pi}")
 
-            plt.scatter(xPointVals, yPointVals, s=.1, color="black", marker="o")
+            plt.scatter(xPointVals, yPointVals, s=.1, color="black", marker=".")
 
-    plt.axis('equal')
+    # plt.axvline(x=-3, color='r', linestyle='-')
+    # plt.axvline(x=3, color='r', linestyle='-')
+    plt.axis('scaled')
     plt.xlim(-3, 3)
-    plt.savefig(str(figureDirectoryPath / f"Figure_{widthArchitecture}_{posArchitecture}_{rotArchitecture}.png"), dpi=300)
+    plt.savefig(str(figureDirectoryPath / f"Figure_{widthArchitecture}_{posArchitecture}_{rotArchitecture}.png"), dpi=300, bbox_inches='tight')
     plt.clf()
 
 for widthArchitecture in range(1, 6):
     for posArchitecture in range(1, 6):
         for rotArchitecture in range(1, 6):
-            pass
-            # plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
-plot_paths("~/Desktop/figures", 1, 1, 1)
+            plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
+# plot_paths("~/Desktop/figures", 1, 1, 1)
