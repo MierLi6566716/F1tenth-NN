@@ -211,7 +211,7 @@ for i in range(1,6):
     model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
     loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
     print('Model MSE: {mse}')
-    model1.save(f"lidar_model1_{i}.keras")
+    model1.save(f"./models/lidar_model1_{i}.keras")
 
     model2 = architecture(i)
     model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
@@ -220,7 +220,7 @@ for i in range(1,6):
     model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
     loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
     print('Model MSE: {mse}')
-    model2.save(f"lidar_model2_{i}.keras")
+    model2.save(f"./models/lidar_model2_{i}.keras")
 
     model3 = architecture(i)
     model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
@@ -229,7 +229,7 @@ for i in range(1,6):
     model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
     loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
     print('Model MSE: {mse}')
-    model3.save(f"lidar_model3_{i}.keras")
+    model3.save(f"./models/lidar_model3_{i}.keras")
 
 for i in range(1,4):
     for j in range(1,6):
