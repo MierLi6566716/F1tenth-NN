@@ -118,7 +118,6 @@ class PurePursuit:
         self.TargetPointHistMarkers = []
         self.ShapesInitialized = True
 
-
     def render(self, env, renderer, agentIndex, lidarModel, mousePos):
 
         # Wall positions

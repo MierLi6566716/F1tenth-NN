@@ -253,8 +253,8 @@ def getMultipleModelOutput(obs):
     model3 = load_model("lidar_model3.keras")
     filteredObs = obs[::obsIndexStep]
     lidarDistances = np.array(filteredObs).reshape((1, len(filteredObs)))
-    val1 = model1.predict(lidarDistances.reshape((1, 1080)))[0]
-    val2 = model2.predict(lidarDistances.reshape((1, 1080)))[0]
-    val3 = model3.predict(lidarDistances.reshape((1, 1080)))[0]
+    val1 = model1.predict(lidarDistances.reshape((1, 1080)), verbose=None)[0]
+    val2 = model2.predict(lidarDistances.reshape((1, 1080)), verbose=None)[0]
+    val3 = model3.predict(lidarDistances.reshape((1, 1080)), verbose=None)[0]
     val = np.concatenate((val1, val2, val3), axis=0)
     return val
