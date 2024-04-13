@@ -1,4 +1,6 @@
 import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
 import planners
 import os
 import math
@@ -8,7 +10,7 @@ import lidar_sensing
 from time import time
 from tqdm import tqdm
 
-plotTimeLength = 10
+plotTimeLength = 2
 startPosition = np.array([0, 0, math.pi/2])
 
 # Select map
@@ -20,32 +22,57 @@ with open(os.path.join(mapDir, f"{mapName}.yaml")) as mapYamlFile:
 with open(os.path.join(mapDir, f"{mapName}.yaml")) as mapYamlFile:
     mapConf = yaml.load(mapYamlFile, Loader=yaml.FullLoader)
 
-def plot_paths(widthArchitecture, posArchitecture, rotArchitecture):
-    racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), map_ext="." + mapExt, num_agents=1)
-    obs, step_reward, done, info = racecar_env.reset(poses=np.array([startPosition]))
-    planner = planners.PurePursuit()
+def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitecture):
 
-    # simulation loop
-    lapTime = 0.
-    startTime = time()
-    stepNumber = 0
-    progressBar = tqdm(total=plotTimeLength)
-    simFinished = False
+    figureDirectoryPath = Path(figureDirectory).expanduser()
 
-    while lapTime < plotTimeLength or simFinished:
-        if stepNumber % 10 == 0:
-            lidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0])
-        obs, stepReward, simFinished, info = racecar_env.step(np.array([planner.plan(obs, lidarModel)]))
-        stepNumber += 1
-        progressBar.update(min(stepReward, plotTimeLength - lapTime))
-        progressBar.refresh()
-        lapTime += stepReward
-        racecar_env.render(mode='human')
+    posStep = 1
+    rotStep = np.pi/3
+    for positionOffset in np.arange(-3, 3 + posStep, posStep):
+        for rotationOffset in np.arange(-np.pi/3, np.pi/3 + rotStep, rotStep):
+            currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
+            racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), map_ext="." + mapExt, num_agents=1)
+            obs, step_reward, done, info = racecar_env.reset(poses=np.array([currentStartPosition]))
+            planner = planners.PurePursuit()
 
-    progressBar.close()
+            # simulation loop
+            xPointVals = [currentStartPosition[0]]
+            yPointVals = [currentStartPosition[1]]
+            lapTime = 0.
+            startTime = time()
+            stepNumber = 0
+            progressBar = tqdm(total=plotTimeLength)
+            simFinished = False
 
-    print(f"Sim elapsed time: {lapTime}")
-    print(f"Real elapsed time: {time() - startTime}")
-    print(f"Number of steps: {stepNumber}")
+            while lapTime < plotTimeLength or simFinished:
+                if stepNumber % 10 == 0:
+                    lidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], widthArchitecture, posArchitecture, rotArchitecture)
+                obs, stepReward, simFinished, info = racecar_env.step(np.array([planner.plan(obs, lidarModel)]))
 
-plot_paths(1, 1, 1)
+                xPointVals.append(racecar_env.poses_x[0])
+                yPointVals.append(racecar_env.poses_y[0])
+                stepNumber += 1
+                progressBar.update(min(stepReward, plotTimeLength - lapTime))
+                progressBar.refresh()
+                lapTime += stepReward
+
+            progressBar.close()
+
+            print(f"Sim elapsed time: {lapTime}")
+            print(f"Real elapsed time: {time() - startTime}")
+            print(f"Number of steps: {stepNumber}")
+            print(f"Simulation done for position {positionOffset}, rotation {rotationOffset/np.pi}")
+
+            plt.scatter(xPointVals, yPointVals, s=.1, color="black", marker="o")
+
+    plt.axis('equal')
+    plt.xlim(-3, 3)
+    plt.savefig(str(figureDirectoryPath / f"Figure_{widthArchitecture}_{posArchitecture}_{rotArchitecture}.png"), dpi=300)
+    plt.clf()
+
+for widthArchitecture in range(1, 6):
+    for posArchitecture in range(1, 6):
+        for rotArchitecture in range(1, 6):
+            pass
+            # plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
+plot_paths("~/Desktop/figures", 1, 1, 1)
