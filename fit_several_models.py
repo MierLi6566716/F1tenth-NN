@@ -95,31 +95,26 @@ for i in progressBar:
 np.savetxt("test1.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
 np.savetxt("test2.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
 np.savetxt("test3.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
-"""
+
 # Create and save models
 def architecture(x):
-    if x not in [1, 2, 3]:
+    if x not in [1, 2, 3, 4, 5]:
         raise ValueError("Input parameter must be 1, 2, or 3.")
+    # 24 K-bytes
     if x == 1:
         model= models.Sequential([
-            layers.BatchNormalization(),
-        layers.Reshape((1080, 1,)),
+            layers.Reshape((1080, 1)),
 
-        layers.Conv1D(1, kernel_size=3, padding='valid'),
-        layers.ELU(),
-        layers.MaxPooling1D(pool_size=2),
+            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=8), 
 
-        layers.Conv1D(1, kernel_size=3, padding='valid'),
-        layers.ELU(),
-        layers.MaxPooling1D(pool_size=4),
-
-        layers.Flatten(),
-        layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
-        layers.ELU(),
-
-        layers.Dense(3)
-        ])
+            layers.Flatten(),
+            layers.Dense(1, kernel_regularizer=regularizers.l2(0.0001)), 
+            #layers.Dense(1)
+            ])
         return model
+    # 66 K_bytes
     elif x == 2:
         model= models.Sequential([
             layers.BatchNormalization(),
@@ -143,6 +138,7 @@ def architecture(x):
             layers.Dense(1)
         ])
         return model
+    # 192 K_bytes
     elif x == 3:
         model= models.Sequential([
             layers.BatchNormalization(),
@@ -150,58 +146,99 @@ def architecture(x):
 
             layers.Conv1D(1, kernel_size=3, padding='valid'),
             layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
+
+            layers.Conv1D(8, kernel_size=3, padding='valid'),
+            layers.ELU(),
             layers.MaxPooling1D(pool_size=4),
+
+            layers.Flatten(),
+            layers.Dense(32, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+
+            layers.Dense(1)
+        ])
+        return model
+    # 326 K_bytes
+    elif x == 4:
+        model= models.Sequential([
+            layers.BatchNormalization(),
+            layers.Reshape((1080, 1,)),
 
             layers.Conv1D(1, kernel_size=3, padding='valid'),
             layers.ELU(),
             layers.MaxPooling1D(pool_size=2),
 
-            layers.Conv1D(1, kernel_size=3, padding='valid'),
+            layers.Conv1D(16, kernel_size=3, padding='valid'),
             layers.ELU(),
             layers.MaxPooling1D(pool_size=4),
 
             layers.Flatten(),
-            layers.Dense(4, kernel_regularizer=regularizers.l2(0.0001)),
-            layers.ELU(), 
+            layers.Dense(32, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+
+            layers.Dense(1)
+        ])
+        return model
+    # 596 K_bytes
+    elif x == 5:
+        model= models.Sequential([
+            layers.BatchNormalization(),
+            layers.Reshape((1080, 1,)),
+
+            layers.Conv1D(8, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
+
+            layers.Conv1D(16, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
+
+            layers.Flatten(),
+            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+
             layers.Dense(1)
         ])
         return model
     else:
         raise ValueError("Input parameter must be 1, 2, or 3.")
+for i in range(1,6):
+    model1 = architecture(i)
+    model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+    model1.build((32,1080))
+    model1.summary()
+    model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
+    loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
+    print('Model MSE: {mse}')
+    model1.save(f"./models/lidar_model1_{i}.keras")
 
-model1 = architecture(2)
-model1.compile(optimizer='adam', loss='mean_squared_error',metrics=[RMSE()])
-model1.build((32,1080))
-model1.summary()
-model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
-loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
-print('Model MSE: {mse}')
-model1.save("lidar_model1.keras")
+    model2 = architecture(i)
+    model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+    model2.build((32,1080))
+    model2.summary()
+    model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
+    loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
+    print('Model MSE: {mse}')
+    model2.save(f"./models/lidar_model2_{i}.keras")
 
-model2 = architecture(2)
-model2.compile(optimizer='adam', loss='mean_squared_error',metrics=[RMSE()])
-model2.build((32,1080))
-model2.summary()
-model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
-loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
-print('Model MSE: {mse}')
-model2.save("lidar_model2.keras")
-
-model3 = architecture(2)
-model3.compile(optimizer='adam', loss='mean_squared_error',metrics=[RMSE()])
-model3.build((32,1080))
-model3.summary()
-model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
-loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
-print('Model MSE: {mse}')
-model3.save("lidar_model3.keras")
+    model3 = architecture(i)
+    model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+    model3.build((32,1080))
+    model3.summary()
+    model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
+    loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
+    print('Model MSE: {mse}')
+    model3.save(f"./models/lidar_model3_{i}.keras")
 
 for i in range(1,4):
-    file_size = os.path.getsize(f'lidar_model{i}.keras')
-    print(f"Model {i} file size :", file_size/1024, "k_bytes")
-    """
+    for j in range(1,6):
+        file_size = os.path.getsize(f'lidar_model{i}_{j}.keras')
+        print(f"Model {i}_{j} file size :", file_size/1024, "k_bytes")
+    
 
 
+"""
 def architecture(conv_layers, dense_layers, pool_sizes, kernel_size=3, regularizer_value=0.0001):
     model = models.Sequential([layers.BatchNormalization(), layers.Reshape((1080, 1,))])
     
@@ -221,9 +258,9 @@ def architecture(conv_layers, dense_layers, pool_sizes, kernel_size=3, regulariz
     return model
 
 change_model_size = [
-    {'conv_layers': 2, 'dense_layers': [64], 'pool_sizes': [2, 4]},
+    {'conv_layers': 1, 'dense_layers': [32], 'pool_sizes': [2]},
     {'conv_layers': 3, 'dense_layers': [8], 'pool_sizes': [4, 2, 4]},
-    {'conv_layers': 3, 'dense_layers': [4], 'pool_sizes': [4, 2, 4]},
+    {'conv_layers': 5, 'dense_layers': [4], 'pool_sizes': [4, 2, 4]},
 ]
 
 for i, config in enumerate(change_model_size, 1):
@@ -250,3 +287,4 @@ for i, config in enumerate(change_model_size, 1):
 
     file_size = os.path.getsize(f'lidar_model{i}.keras')
     print(f"Model {i} file size: {file_size / 1024} k_bytes")
+"""
