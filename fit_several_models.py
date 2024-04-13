@@ -156,7 +156,7 @@ def architecture(x):
             layers.Dense(32, kernel_regularizer=regularizers.l2(0.0001)),
             layers.ELU(),
 
-            layers.Dense(3)
+            layers.Dense(1)
         ])
         return model
     # 326 K_bytes
@@ -177,7 +177,7 @@ def architecture(x):
             layers.Dense(32, kernel_regularizer=regularizers.l2(0.0001)),
             layers.ELU(),
 
-            layers.Dense(3)
+            layers.Dense(1)
         ])
         return model
     # 596 K_bytes
@@ -198,42 +198,43 @@ def architecture(x):
             layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
             layers.ELU(),
 
-            layers.Dense(3)
+            layers.Dense(1)
         ])
         return model
     else:
         raise ValueError("Input parameter must be 1, 2, or 3.")
+for i in range(1,6):
+    model1 = architecture(i)
+    model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+    model1.build((32,1080))
+    model1.summary()
+    model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
+    loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
+    print('Model MSE: {mse}')
+    model1.save(f"lidar_model1_{i}.keras")
 
-model1 = architecture(5)
-model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
-model1.build((32,1080))
-model1.summary()
-model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
-loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
-print('Model MSE: {mse}')
-model1.save("lidar_model1.keras")
+    model2 = architecture(i)
+    model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+    model2.build((32,1080))
+    model2.summary()
+    model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
+    loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
+    print('Model MSE: {mse}')
+    model2.save(f"lidar_model2_{i}.keras")
 
-model2 = architecture(5)
-model2.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
-model2.build((32,1080))
-model2.summary()
-model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
-loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
-print('Model MSE: {mse}')
-model2.save("lidar_model2.keras")
-
-model3 = architecture(5)
-model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
-model3.build((32,1080))
-model3.summary()
-model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
-loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
-print('Model MSE: {mse}')
-model3.save("lidar_model3.keras")
+    model3 = architecture(i)
+    model3.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
+    model3.build((32,1080))
+    model3.summary()
+    model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
+    loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
+    print('Model MSE: {mse}')
+    model3.save(f"lidar_model3_{i}.keras")
 
 for i in range(1,4):
-    file_size = os.path.getsize(f'lidar_model{i}.keras')
-    print(f"Model {i} file size :", file_size/1024, "k_bytes")
+    for j in range(1,6):
+        file_size = os.path.getsize(f'lidar_model{i}_{j}.keras')
+        print(f"Model {i}_{j} file size :", file_size/1024, "k_bytes")
     
 
 
