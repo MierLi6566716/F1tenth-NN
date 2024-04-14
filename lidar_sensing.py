@@ -247,14 +247,24 @@ def getModelOutput(obs):
 
 
 
+# preload models
+multiple_models = {
+    "w": list(),
+    "p": list(),
+    "rot": list()
+}
+for i in range(1, 6):
+    multiple_models["w"].append(load_model(f"./models/lidar_model1_{i}.keras"))
+    multiple_models["p"].append(load_model(f"./models/lidar_model2_{i}.keras"))
+    multiple_models["rot"].append(load_model(f"./models/lidar_model3_{i}.keras"))
+
 def getMultipleModelOutput(obs, a, b, c):
-    model1 = load_model(f"./models/lidar_model1_{a}.keras")
-    model2 = load_model(f"./models/lidar_model2_{b}.keras")
-    model3 = load_model(f"./models/lidar_model3_{c}.keras")
-    filteredObs = obs[::obsIndexStep]
-    lidarDistances = np.array(filteredObs).reshape((1, len(filteredObs)))
-    val1 = model1.predict(lidarDistances.reshape((1, 1080)), verbose=None)[0]
-    val2 = model2.predict(lidarDistances.reshape((1, 1080)), verbose=None)[0]
-    val3 = model3.predict(lidarDistances.reshape((1, 1080)), verbose=None)[0]
+    model1 = multiple_models["w"][a - 1]
+    model2 = multiple_models["p"][b - 1]
+    model3 = multiple_models["rot"][c - 1]
+    lidarDistances = np.array(obs).reshape((1, len(obs)))
+    val1 = model1.predict(lidarDistances, verbose=None)[0]
+    val2 = model2.predict(lidarDistances, verbose=None)[0]
+    val3 = model3.predict(lidarDistances, verbose=None)[0]
     val = np.concatenate((val1, val2, val3), axis=0)
     return val
