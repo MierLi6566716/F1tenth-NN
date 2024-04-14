@@ -223,10 +223,10 @@ while not done:
     #     continue
 
     # update lidar model
-    if nSteps % 10 != -1:
+    if nSteps % 10 == 0:
         # currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationErrorStraight(obs['scans'][0], currentLidarModel)
-        # currentLidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], 1, 1, 1)
-        currentLidarModel = [6, racecar_env.poses_x[0]+3, racecar_env.poses_theta[0]-np.pi/2]
+        currentLidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], 5, 5, 5)
+        # currentLidarModel = [6, racecar_env.poses_x[0]+3, racecar_env.poses_theta[0]-np.pi/2]
 
         # Add noise
         # applyNoise(currentLidarModel)

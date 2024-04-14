@@ -46,7 +46,7 @@ yTrain3 = np.empty((numSamples + numStraightSamples, 1))
 progressBar = tqdm.tqdm(range(numSamples + numStraightSamples))
 progressBar.set_description(f"Generating training data")
 for i in progressBar:
-    w = 1 + np.random.rand()*4
+    w = 1 + np.random.rand()*7
     theta = (np.random.rand()*2 - 1)* np.pi/3
     p = np.random.rand()*w
     rot = np.random.rand() * np.pi - np.pi/2

@@ -1,4 +1,5 @@
 import numpy as np
+import tensorflow as tf
 import matplotlib.pyplot as plt
 from pathlib import Path
 import planners
@@ -10,7 +11,7 @@ import lidar_sensing
 from time import time
 from tqdm import tqdm
 
-plotTimeLength = 2
+plotTimeLength = 3
 startPosition = np.array([0, 0, math.pi/2])
 
 # Select map
@@ -46,8 +47,8 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
             simFinished = False
 
             while lapTime < plotTimeLength and not simFinished:
-                if stepNumber % 10 == 0:
-                    lidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], widthArchitecture, posArchitecture, rotArchitecture)
+                lidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], widthArchitecture, posArchitecture, rotArchitecture)
+                # lidarModel = [6, racecar_env.poses_x[0]+3, racecar_env.poses_theta[0]-np.pi/2]
                 obs, stepReward, simFinished, info = racecar_env.step(np.array([planner.plan(obs, lidarModel)]))
 
                 xPointVals.append(racecar_env.poses_x[0])
@@ -76,5 +77,7 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
 for widthArchitecture in range(1, 6):
     for posArchitecture in range(1, 6):
         for rotArchitecture in range(1, 6):
-            plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
-# plot_paths("~/Desktop/figures", 1, 1, 1)
+            # plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
+            pass
+plot_paths("~/Desktop/figures", 1, 1, 1)
+plot_paths("~/Desktop/figures", 5, 5, 5)
