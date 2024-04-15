@@ -117,7 +117,6 @@ def architecture(x):
     # 66 K_bytes
     elif x == 2:
         model= models.Sequential([
-            layers.BatchNormalization(),
             layers.Reshape((1080, 1,)),
 
             layers.Conv1D(1, kernel_size=3, padding='valid'),
@@ -141,7 +140,6 @@ def architecture(x):
     # 192 K_bytes
     elif x == 3:
         model= models.Sequential([
-            layers.BatchNormalization(),
             layers.Reshape((1080, 1,)),
 
             layers.Conv1D(1, kernel_size=3, padding='valid'),
@@ -162,7 +160,6 @@ def architecture(x):
     # 326 K_bytes
     elif x == 4:
         model= models.Sequential([
-            layers.BatchNormalization(),
             layers.Reshape((1080, 1,)),
 
             layers.Conv1D(1, kernel_size=3, padding='valid'),
@@ -183,7 +180,6 @@ def architecture(x):
     # 596 K_bytes
     elif x == 5:
         model= models.Sequential([
-            layers.BatchNormalization(),
             layers.Reshape((1080, 1,)),
 
             layers.Conv1D(8, kernel_size=3, padding='valid'),
