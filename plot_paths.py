@@ -1,6 +1,8 @@
 import numpy as np
 import tensorflow as tf
+import matplotlib as mpl
 import matplotlib.pyplot as plt
+import matplotx
 from pathlib import Path
 import planners
 import os
@@ -10,6 +12,7 @@ import gym
 import lidar_sensing
 from time import time
 from tqdm import tqdm
+mpl.rcParams["font.size"] = 8
 
 plotTimeLength = 3
 startPosition = np.array([0, 0, math.pi/2])
@@ -23,61 +26,128 @@ with open(os.path.join(mapDir, f"{mapName}.yaml")) as mapYamlFile:
 with open(os.path.join(mapDir, f"{mapName}.yaml")) as mapYamlFile:
     mapConf = yaml.load(mapYamlFile, Loader=yaml.FullLoader)
 
+def run_sim(startPosition, planner, lidarFunc=None):
+
+    # simulation loop
+    racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), map_ext="." + mapExt, num_agents=1)
+    obs, step_reward, done, info = racecar_env.reset(poses=np.array([startPosition]))
+    points = [np.array(startPosition[:2])]
+    times = [0]
+    lapTime = 0.
+    startTime = time()
+    stepNumber = 0
+    progressBar = tqdm(total=plotTimeLength)
+    simFinished = False
+
+    # lidarFunc defaults to ideal model
+    if lidarFunc is None:
+        lidarFunc = lambda obs: [6, racecar_env.poses_x[0]+3, racecar_env.poses_theta[0]-np.pi/2]
+    lidarModel = lidarFunc(obs["scans"][0])
+
+    while lapTime < plotTimeLength and not simFinished:
+        lidarModel = lidarFunc(obs["scans"][0])
+        obs, stepReward, simFinished, info = racecar_env.step(np.array([planner.plan(obs, lidarModel)]))
+
+        points.append(np.array([racecar_env.poses_x[0], racecar_env.poses_y[0]]))
+        stepNumber += 1
+        progressBar.update(min(stepReward, plotTimeLength - lapTime))
+        progressBar.refresh()
+        lapTime += stepReward
+        times.append(lapTime)
+
+    progressBar.close()
+    print(f"Sim elapsed time: {lapTime}")
+    print(f"Real elapsed time: {time() - startTime}")
+    print(f"Number of steps: {stepNumber}")
+    return np.vstack(points), np.array(times), simFinished
+
+
 def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitecture):
 
     figureDirectoryPath = Path(figureDirectory).expanduser()
 
-    posStep = 1
     rotStep = np.pi/3
-    # for positionOffset in np.arange(-3, 3 + posStep, posStep):
-    for positionOffset in [-2.8, -2, -1, 0, 1, 2, 2.8]:
-        for rotationOffset in np.arange(-np.pi/3, np.pi/3 + rotStep, rotStep):
+    positionOffsets = [-2.8, -2, -1, 0, 1, 2, 2.8]
+    rotationOffsets = np.arange(-np.pi/3, np.pi/3 + rotStep, rotStep)
+
+    # Compute trajectory with ideal lidar sensing first
+    idealPoints = dict()
+    for positionOffset in positionOffsets:
+        idealPoints[positionOffset] = dict()
+        for rotationOffset in rotationOffsets:
             currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
-            racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), map_ext="." + mapExt, num_agents=1)
-            obs, step_reward, done, info = racecar_env.reset(poses=np.array([currentStartPosition]))
             planner = planners.PurePursuit()
+            points, times, crashed = run_sim(currentStartPosition, planner)
+            idealPoints[positionOffset][rotationOffset] = points
+            plt.scatter(points[:,0], points[:,1], s=.1, color="black", marker=".")
+            print(f"Simulation done for ideal model, position {positionOffset}, rotation {rotationOffset/np.pi:.2f} π")
+            print("\n")
 
-            # simulation loop
-            xPointVals = [currentStartPosition[0]]
-            yPointVals = [currentStartPosition[1]]
-            lapTime = 0.
-            startTime = time()
-            stepNumber = 0
-            progressBar = tqdm(total=plotTimeLength)
-            simFinished = False
+    plt.axis('scaled')
+    plt.xlim(-3, 3)
+    matplotx.line_labels()
+    plt.savefig(str(figureDirectoryPath / f"Figure_ideal.png"), dpi=300, bbox_inches='tight')
+    plt.clf()
 
-            while lapTime < plotTimeLength and not simFinished:
-                lidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], widthArchitecture, posArchitecture, rotArchitecture)
-                # lidarModel = [6, racecar_env.poses_x[0]+3, racecar_env.poses_theta[0]-np.pi/2]
-                obs, stepReward, simFinished, info = racecar_env.step(np.array([planner.plan(obs, lidarModel)]))
+    # ax1 for trajectory, ax2 for diff from ideal trajectory
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3)
 
-                xPointVals.append(racecar_env.poses_x[0])
-                yPointVals.append(racecar_env.poses_y[0])
-                stepNumber += 1
-                progressBar.update(min(stepReward, plotTimeLength - lapTime))
-                progressBar.refresh()
-                lapTime += stepReward
+    # run simulations with different starting positions with imperfect models
+    distancesCovered = []
+    maxIdealDistances = []
 
-            progressBar.close()
+    for positionOffset in positionOffsets:
+        for rotationOffset in rotationOffsets:
+            currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
+            lidarFunc = lambda obs: lidar_sensing.getMultipleModelOutput(obs, widthArchitecture, posArchitecture, rotArchitecture)
+            points, times, crashed = run_sim(currentStartPosition, planners.PurePursuit(), lidarFunc)
 
-            print(f"Sim elapsed time: {lapTime}")
-            print(f"Real elapsed time: {time() - startTime}")
-            print(f"Number of steps: {stepNumber}")
-            print(f"Simulation done for position {positionOffset}, rotation {rotationOffset/np.pi}")
+            currentIdealPoints = idealPoints[positionOffset][rotationOffset]
+            numPoints = min(points.shape[0], currentIdealPoints.shape[0])
+            idealDiff = points[:numPoints] - currentIdealPoints[:numPoints]
+            idealDistances = np.linalg.norm(idealDiff, axis=1)
 
-            plt.scatter(xPointVals, yPointVals, s=.1, color="black", marker=".")
+            if not crashed:
+                distancesCovered.append(points[-1,1])
+                maxIdealDistances.append(np.max(idealDistances))
+            else:
+                print("Crashed")
+            print(f"Simulation done for {widthArchitecture}_{posArchitecture}_{rotArchitecture}, position {positionOffset}, rotation {rotationOffset/np.pi} π")
+            print("\n")
+
+            ax1.scatter(points[:,0], points[:,1], s=.1, color="black", marker=".")
+            ax2.scatter(idealDiff[:,0], idealDiff[:,1], s=.1, color="black", marker=".")
+            ax3.scatter(times[:numPoints], idealDistances, s=.1, color="black", marker=".")
 
     # plt.axvline(x=-3, color='r', linestyle='-')
     # plt.axvline(x=3, color='r', linestyle='-')
-    plt.axis('scaled')
-    plt.xlim(-3, 3)
-    plt.savefig(str(figureDirectoryPath / f"Figure_{widthArchitecture}_{posArchitecture}_{rotArchitecture}.png"), dpi=300, bbox_inches='tight')
+    ax1.set_title("Trajectory").set_fontsize(8)
+    ax1.axis('scaled')
+    ax1.set(adjustable="box", aspect="equal")
+    ax1.set_xlim(-3, 3)
+    # avgDistance = sum(distancesCovered)/len(distancesCovered)
+    # ax1.plot([-3, 3], [avgDistance, avgDistance], color="b", linestyle="--", label=f"avg distance = {avgDistance:.2f}")
+
+    ax2.set_title("Ideal to Actual\nTrajectory Difference").set_fontsize(8)
+    ax2.axis('scaled')
+    ax2.set(adjustable="box", aspect="equal")
+
+    ax3.set_title("Ideal to Actual Distance\nvs. Time").set_fontsize(8)
+    avgMaxIdealDistance = sum(maxIdealDistances)/len(maxIdealDistances)
+    plt.sca(ax3)
+    ax3.plot([0, plotTimeLength], [avgMaxIdealDistance, avgMaxIdealDistance], color="b", linestyle="--", label=f"avg max = {avgMaxIdealDistance:.2f}")
+    matplotx.line_labels()
+
+    fig.suptitle(f"Width = {widthArchitecture}\nPosition = {posArchitecture}\nRotation = {rotArchitecture}").set_fontsize(10)
+    plt.tight_layout(pad=1)
+    fig.subplots_adjust(top=0.77)
+    fig.savefig(str(figureDirectoryPath / f"Figure_{widthArchitecture}_{posArchitecture}_{rotArchitecture}.png"), dpi=300, bbox_inches='tight')
     plt.clf()
 
-for widthArchitecture in range(1, 6):
-    for posArchitecture in range(1, 6):
-        for rotArchitecture in range(1, 6):
-            # plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
-            pass
+# for widthArchitecture in range(1, 6):
+#     for posArchitecture in range(1, 6):
+#         for rotArchitecture in range(1, 6):
+#             plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
+
 plot_paths("~/Desktop/figures", 1, 1, 1)
 plot_paths("~/Desktop/figures", 5, 5, 5)

@@ -97,7 +97,7 @@ class PurePursuit:
     LENGTH = 0.58
     LOOKAHEAD_DIST = 3
     MAX_SPEED = 8
-    MIN_SPEED = 4
+    MIN_SPEED = 0
     def __init__(self):
         self.ShapesInitialized = False
         self.TargetPoint = np.array([0., 0.])
