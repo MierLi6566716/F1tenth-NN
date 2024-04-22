@@ -9,6 +9,8 @@ import os
 from lidar_sensing import lidarDistance
 from lidar_sensing import numObservations
 from planners import index2Angle
+import json
+from sklearn.model_selection import train_test_split
 
 """
 #Define RMSE metric
@@ -281,6 +283,8 @@ for i in range(1,4):
         print(f"Model {i}_{j} file size :", file_size/1024, "k_bytes")
         print(f"Model {i} Size {j} MSE: {mse}")
 
+with open('mse_data.json', 'w') as f:
+    json.dump(store_mse, f)
 
 """
 def architecture(conv_layers, dense_layers, pool_sizes, kernel_size=3, regularizer_value=0.0001):
