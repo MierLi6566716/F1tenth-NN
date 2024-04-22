@@ -229,7 +229,8 @@ for i in range(1,6):
 
 for i in range(1,4):
     for j in range(1,6):
-        file_size = os.path.getsize(f'lidar_model{i}_{j}.keras')
+        file_path = f'models/lidar_model{i}_{j}.keras'
+        file_size = os.path.getsize(file_path)
         print(f"Model {i}_{j} file size :", file_size/1024, "k_bytes")
     
 
