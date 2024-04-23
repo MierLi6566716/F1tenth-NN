@@ -10,7 +10,6 @@ from lidar_sensing import lidarDistance
 from lidar_sensing import numObservations
 from planners import index2Angle
 import json
-from sklearn.model_selection import train_test_split
 
 """
 #Define RMSE metric
@@ -67,9 +66,9 @@ for i in progressBar:
 # np.random.shuffle(xTrain)
 # np.random.set_state(rngState)
 # np.random.shuffle(yTrain)
-np.savetxt("training1.csv", np.column_stack((xTrain, yTrain1)), delimiter=",", fmt="%.15f")
-np.savetxt("training2.csv", np.column_stack((xTrain, yTrain2)), delimiter=",", fmt="%.15f")
-np.savetxt("training3.csv", np.column_stack((xTrain, yTrain3)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/training1.csv", np.column_stack((xTrain, yTrain1)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/training2.csv", np.column_stack((xTrain, yTrain2)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/training3.csv", np.column_stack((xTrain, yTrain3)), delimiter=",", fmt="%.15f")
 
 # Generate test examples
 xTest = np.empty((numTestSamples, numDistances))
@@ -94,9 +93,9 @@ for i in progressBar:
     for j in range(0, numObservations, obsIndexStep):
         xTest[i, k] = lidarDistance(index2Angle(j), w, p, rot, theta, curvature)
         k += 1
-np.savetxt("test1.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
-np.savetxt("test2.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
-np.savetxt("test3.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/test1.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/test2.csv", np.column_stack((xTest, yTest2)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/test3.csv", np.column_stack((xTest, yTest3)), delimiter=",", fmt="%.15f")
 
 # Create and save models
 def architecture(x):

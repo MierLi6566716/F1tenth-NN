@@ -39,7 +39,7 @@ plt.legend()
 plt.grid(True)
 
 # Save the plot to a file
-plt.savefig('model_mse_vs_size.png')
+plt.savefig('./figure/model_mse_vs_size.png')
 
 # Show the plot
 plt.show()
