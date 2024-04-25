@@ -9,6 +9,7 @@ import os
 from lidar_sensing import lidarDistance
 from lidar_sensing import numObservations
 from planners import index2Angle
+import json
 
 """
 #Define RMSE metric
@@ -65,9 +66,9 @@ for i in progressBar:
 # np.random.shuffle(xTrain)
 # np.random.set_state(rngState)
 # np.random.shuffle(yTrain)
-np.savetxt("training1.csv", np.column_stack((xTrain, yTrain1)), delimiter=",", fmt="%.15f")
-np.savetxt("training2.csv", np.column_stack((xTrain, yTrain2)), delimiter=",", fmt="%.15f")
-np.savetxt("training3.csv", np.column_stack((xTrain, yTrain3)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/training1.csv", np.column_stack((xTrain, yTrain1)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/training2.csv", np.column_stack((xTrain, yTrain2)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/training3.csv", np.column_stack((xTrain, yTrain3)), delimiter=",", fmt="%.15f")
 
 # Generate test examples
 xTest = np.empty((numTestSamples, numDistances))
@@ -92,13 +93,13 @@ for i in progressBar:
     for j in range(0, numObservations, obsIndexStep):
         xTest[i, k] = lidarDistance(index2Angle(j), w, p, rot, theta, curvature)
         k += 1
-np.savetxt("test1.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
-np.savetxt("test2.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
-np.savetxt("test3.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/test1.csv", np.column_stack((xTest, yTest1)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/test2.csv", np.column_stack((xTest, yTest2)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/test3.csv", np.column_stack((xTest, yTest3)), delimiter=",", fmt="%.15f")
 
 # Create and save models
 def architecture(x):
-    if x not in [1, 2, 3, 4, 5]:
+    if x not in [1, 2, 3, 4, 5, 6, 7]:
         raise ValueError("Input parameter must be 1, 2, or 3.")
     # 24 K-bytes
     if x == 1:
@@ -197,16 +198,60 @@ def architecture(x):
             layers.Dense(1)
         ])
         return model
+    # 1112.54 k_bytes
+    elif x == 6:
+        model= models.Sequential([
+            layers.Reshape((1080, 1,)),
+
+            layers.Conv1D(8, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
+
+            layers.Conv1D(32, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
+
+            layers.Flatten(),
+            layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+
+            layers.Dense(1)
+        ])
+        return model
+    # 2193.90 k_bytes
+    elif x == 7:
+        model= models.Sequential([
+            layers.Reshape((1080, 1,)),
+
+            layers.Conv1D(16, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=2),
+
+            layers.Conv1D(32, kernel_size=3, padding='valid'),
+            layers.ELU(),
+            layers.MaxPooling1D(pool_size=4),
+
+            layers.Flatten(),
+            layers.Dense(128, kernel_regularizer=regularizers.l2(0.0001)),
+            layers.ELU(),
+
+            layers.Dense(1)
+        ])
+        return model
+    
     else:
         raise ValueError("Input parameter must be 1, 2, or 3.")
-for i in range(1,6):
+
+store_mse = {}
+for i in range(1,8):
     model1 = architecture(i)
     model1.compile(optimizer='adam', loss='mean_squared_error',metrics=['mse'])
     model1.build((32,1080))
     model1.summary()
     model1.fit(np.array(xTrain), np.array(yTrain1), epochs=13, verbose=1)
     loss, mse = model1.evaluate(xTest, yTest1, verbose=1)
-    print('Model MSE: {mse}')
+    store_mse[f'model1_{i}'] = mse
+    print(f'model1_{i} MSE: {mse}')
     model1.save(f"./models/lidar_model1_{i}.keras")
 
     model2 = architecture(i)
@@ -215,7 +260,8 @@ for i in range(1,6):
     model2.summary()
     model2.fit(np.array(xTrain), np.array(yTrain2), epochs=13, verbose=1)
     loss, mse = model2.evaluate(xTest, yTest2, verbose=1)
-    print('Model MSE: {mse}')
+    store_mse[f'model2_{i}'] = mse
+    print(f'model2_{i} MSE: {mse}')
     model2.save(f"./models/lidar_model2_{i}.keras")
 
     model3 = architecture(i)
@@ -224,15 +270,20 @@ for i in range(1,6):
     model3.summary()
     model3.fit(np.array(xTrain), np.array(yTrain3), epochs=13, verbose=1)
     loss, mse = model3.evaluate(xTest, yTest3, verbose=1)
-    print('Model MSE: {mse}')
+    store_mse[f'model3_{i}'] = mse
+    print(f'model3_{i} MSE: {mse}')
     model3.save(f"./models/lidar_model3_{i}.keras")
 
 for i in range(1,4):
-    for j in range(1,6):
-        file_size = os.path.getsize(f'lidar_model{i}_{j}.keras')
+    for j in range(1,8):
+        file_path = f'models/lidar_model{i}_{j}.keras'
+        file_size = os.path.getsize(file_path)
+        mse = store_mse[f'model{i}_{j}']
         print(f"Model {i}_{j} file size :", file_size/1024, "k_bytes")
-    
+        print(f"Model {i} Size {j} MSE: {mse}")
 
+with open('mse_data.json', 'w') as f:
+    json.dump(store_mse, f)
 
 """
 def architecture(conv_layers, dense_layers, pool_sizes, kernel_size=3, regularizer_value=0.0001):

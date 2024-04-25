@@ -42,7 +42,7 @@ for i in progressBar:
 # np.random.shuffle(xTrain)
 # np.random.set_state(rngState)
 # np.random.shuffle(yTrain)
-np.savetxt("training.csv", np.column_stack((xTrain, yTrain)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/training.csv", np.column_stack((xTrain, yTrain)), delimiter=",", fmt="%.15f")
 
 # Generate test examples
 xTest = np.empty((numTestSamples, numDistances))
@@ -64,7 +64,7 @@ for i in progressBar:
     for j in range(0, numObservations, obsIndexStep):
         xTest[i, k] = lidarDistance(index2Angle(j), w, p, rot, theta, curvature)
         k += 1
-np.savetxt("test.csv", np.column_stack((xTest, yTest)), delimiter=",", fmt="%.15f")
+np.savetxt("./data/test.csv", np.column_stack((xTest, yTest)), delimiter=",", fmt="%.15f")
 
 # Create and save model
 # model = models.Sequential()
