@@ -31,7 +31,7 @@ def run_sim(startPosition, planner, lidarFunc=None):
     # simulation loop
     racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), map_ext="." + mapExt, num_agents=1)
     obs, step_reward, done, info = racecar_env.reset(poses=np.array([startPosition]))
-    points = [np.array(startPosition[:2])]
+    points = [np.array(startPosition[:3])]
     times = [0]
     lapTime = 0.
     startTime = time()
@@ -48,7 +48,7 @@ def run_sim(startPosition, planner, lidarFunc=None):
         lidarModel = lidarFunc(obs["scans"][0])
         obs, stepReward, simFinished, info = racecar_env.step(np.array([planner.plan(obs, lidarModel)]))
 
-        points.append(np.array([racecar_env.poses_x[0], racecar_env.poses_y[0]]))
+        points.append(np.array([racecar_env.poses_x[0], racecar_env.poses_y[0], racecar_env.poses_theta[0]]))
         stepNumber += 1
         progressBar.update(min(stepReward, plotTimeLength - lapTime))
         progressBar.refresh()
@@ -59,7 +59,8 @@ def run_sim(startPosition, planner, lidarFunc=None):
     print(f"Sim elapsed time: {lapTime}")
     print(f"Real elapsed time: {time() - startTime}")
     print(f"Number of steps: {stepNumber}")
-    return np.vstack(points), np.array(times), simFinished
+    points = np.vstack(points)
+    return points[:,:2], points[:,2], np.array(times), simFinished
 
 
 def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitecture):
@@ -72,13 +73,16 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
 
     # Compute trajectory with ideal lidar sensing first
     idealPoints = dict()
+    idealRots = dict()
     for positionOffset in positionOffsets:
         idealPoints[positionOffset] = dict()
+        idealRots[positionOffset] = dict()
         for rotationOffset in rotationOffsets:
             currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
             planner = planners.PurePursuit()
-            points, times, crashed = run_sim(currentStartPosition, planner)
+            points, rots, times, crashed = run_sim(currentStartPosition, planner)
             idealPoints[positionOffset][rotationOffset] = points
+            idealRots[positionOffset][rotationOffset] = rots
             plt.scatter(points[:,0], points[:,1], s=.1, color="black", marker=".")
             print(f"Simulation done for ideal model, position {positionOffset}, rotation {rotationOffset/np.pi:.2f} π")
             print("\n")
@@ -90,26 +94,48 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
     plt.clf()
 
     # ax1 for trajectory, ax2 for diff from ideal trajectory
-    fig, (ax1, ax2, ax3) = plt.subplots(1, 3)
+    fig, (ax1, ax2, ax3, ax4) = plt.subplots(1, 4, figsize=(12, 4))
+    # ax1 = axs[0, 0]
+    # ax2 = axs[0, 1]
+    # ax3 = axs[1, 0]
+    # ax4 = axs[1, 1]
 
     # run simulations with different starting positions with imperfect models
     distancesCovered = []
+
     maxIdealDistances = []
+    allIdealDistances = []
+
+    maxIdealRotDiffs = []
+    allIdealRotDiffs = []
 
     for positionOffset in positionOffsets:
         for rotationOffset in rotationOffsets:
             currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
             lidarFunc = lambda obs: lidar_sensing.getMultipleModelOutput(obs, widthArchitecture, posArchitecture, rotArchitecture)
-            points, times, crashed = run_sim(currentStartPosition, planners.PurePursuit(), lidarFunc)
+            points, rots, times, crashed = run_sim(currentStartPosition, planners.PurePursuit(), lidarFunc)
 
             currentIdealPoints = idealPoints[positionOffset][rotationOffset]
+            currentIdealRots = idealRots[positionOffset][rotationOffset]
             numPoints = min(points.shape[0], currentIdealPoints.shape[0])
             idealDiff = points[:numPoints] - currentIdealPoints[:numPoints]
-            idealDistances = np.linalg.norm(idealDiff, axis=1)
+
+            # idealDistances = np.linalg.norm(idealDiff, axis=1)
+            idealDistances = np.absolute(idealDiff[:, 0])
+
+            idealRotDiff = np.absolute(rots[:numPoints] - currentIdealRots[:numPoints])
+            for i in range(numPoints):
+                idealRotDiff[i] = idealRotDiff[i] % (2*np.pi)
+                if idealRotDiff[i] > np.pi:
+                    idealRotDiff[i] = 2*np.pi - idealRotDiff[i]
+
+            allIdealDistances.extend(idealDistances)
+            allIdealRotDiffs.extend(idealRotDiff)
 
             if not crashed:
                 distancesCovered.append(points[-1,1])
                 maxIdealDistances.append(np.max(idealDistances))
+                maxIdealRotDiffs.append(np.max(idealRotDiff))
             else:
                 print("Crashed")
             print(f"Simulation done for {widthArchitecture}_{posArchitecture}_{rotArchitecture}, position {positionOffset}, rotation {rotationOffset/np.pi} π")
@@ -118,6 +144,7 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
             ax1.scatter(points[:,0], points[:,1], s=.1, color="black", marker=".")
             ax2.scatter(idealDiff[:,0], idealDiff[:,1], s=.1, color="black", marker=".")
             ax3.scatter(times[:numPoints], idealDistances, s=.1, color="black", marker=".")
+            ax4.scatter(times[:numPoints], idealRotDiff, s=.1, color="black", marker=".")
 
     # plt.axvline(x=-3, color='r', linestyle='-')
     # plt.axvline(x=3, color='r', linestyle='-')
@@ -134,8 +161,19 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
 
     ax3.set_title("Ideal to Actual Distance\nvs. Time").set_fontsize(8)
     avgMaxIdealDistance = sum(maxIdealDistances)/len(maxIdealDistances)
+    avgOverallIdealDistance = sum(allIdealDistances)/len(allIdealDistances)
     plt.sca(ax3)
     ax3.plot([0, plotTimeLength], [avgMaxIdealDistance, avgMaxIdealDistance], color="b", linestyle="--", label=f"avg max = {avgMaxIdealDistance:.2f}")
+    ax3.plot([0, plotTimeLength], [avgOverallIdealDistance, avgOverallIdealDistance], color="b", linestyle="--", label=f"avg = {avgOverallIdealDistance:.2f}")
+    matplotx.line_labels()
+
+    ax4.set_title("Ideal to Actual Rotation\nvs. Time").set_fontsize(8)
+    avgMaxIdealRotDiff = sum(maxIdealRotDiffs)/len(maxIdealRotDiffs)
+    avgOverallRotDiff = sum(allIdealRotDiffs)/len(allIdealRotDiffs)
+    plt.sca(ax4)
+    ax4.plot([0, plotTimeLength], [avgMaxIdealRotDiff, avgMaxIdealRotDiff], color="b", linestyle="--", label=f"avg max = {avgMaxIdealRotDiff:.2f}")
+    ax4.plot([0, plotTimeLength], [avgOverallRotDiff, avgOverallRotDiff], color="b", linestyle="--", label=f"avg = {avgOverallRotDiff:.2f}")
+    ax4.set_ylim(0, 0.25)
     matplotx.line_labels()
 
     fig.suptitle(f"Width = {widthArchitecture}\nPosition = {posArchitecture}\nRotation = {rotArchitecture}").set_fontsize(10)
@@ -149,5 +187,5 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
 #         for rotArchitecture in range(1, 6):
 #             plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
 
-plot_paths("~/Desktop/figures", 1, 1, 1)
-plot_paths("~/Desktop/figures", 5, 5, 5)
+plot_paths("~/Desktop/figures", 1, 5, 1)
+plot_paths("~/Desktop/figures", 1, 1, 5)
