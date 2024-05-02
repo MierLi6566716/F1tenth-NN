@@ -12,11 +12,11 @@ import bubble_planner
 
 numCars = 1
 positions = [[-1, 1, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
-# positions = [[-1, 1, 3*math.pi/4], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
+#positions = [[-1, 1, 3*math.pi/4], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 # positions = [[-2.8, 0, math.pi/2], [-0.5, -2, math.pi/2], [0, -4, math.pi/2], [0.5, -6, math.pi/2]][:numCars]
 plannerModels = [planners.PurePursuit, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow, planners.WallFollowingPointFollow]
-#mapName = "TRACK_1"
-mapName = "Straight"
+mapName = "TRACK_1"
+#mapName = "Straight"
 # mapName = "OBSTACLES2"
 # mapName = "circle"
 mapExt = "png"
@@ -225,7 +225,8 @@ while not done:
     # update lidar model
     if nSteps % 10 == 0:
         # currentLidarModel, minimizationRes, filteredIndices = lidar_sensing.minimizeEstimationErrorStraight(obs['scans'][0], currentLidarModel)
-        currentLidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], 5, 5, 5)
+        # currentLidarModel = lidar_sensing.getMultipleModelOutput(obs['scans'][0], 7, 7, 7)
+        currentLidarModel = lidar_sensing.getModelOutput(obs['scans'][0])
         # currentLidarModel = [6, racecar_env.poses_x[0]+3, racecar_env.poses_theta[0]-np.pi/2]
 
         # Add noise
@@ -241,7 +242,6 @@ while not done:
     for i in range(numCars):
         if not keyboard.is_pressed("space"):
             actions.append(defaultPlanner.plan(obs['scans'][i]))
-            print(currentLidarModel)
             initializedPlanners[i].plan(obs['scans'][i], currentLidarModel, mousePos)
         else:
             actions.append(initializedPlanners[i].plan(obs['scans'][i], currentLidarModel))

@@ -233,19 +233,11 @@ def minimizeEstimationErrorStraight(obs, prev=[3,1.5,0,0]):
         return res.x, res, filteredIndices
 
 
+allModel = load_model("./models/lidar_model_all.keras")
 def getModelOutput(obs):
-    model = load_model("lidar_model.keras")
-    filteredObs = obs[::obsIndexStep]
-    # for i in range(len(obs)):
-        # obs[i] = min(obs[i], 30)
-
-    lidarDistances = np.array(filteredObs).reshape((1, len(filteredObs)))
-    # val = model.predict(lidarDistances, verbose=0)[0]
-    val = model.predict(lidarDistances.reshape((1, 1080)))[0]
-    print(type(val))
+    obs = obs.reshape((1, 1080))
+    val = allModel.predict(obs, verbose=None)[0]
     return val
-
-
 
 # preload models
 multiple_models = {
@@ -253,7 +245,7 @@ multiple_models = {
     "p": list(),
     "rot": list()
 }
-for i in range(1, 6):
+for i in range(1, 8):
     multiple_models["w"].append(load_model(f"./models/lidar_model1_{i}.keras"))
     multiple_models["p"].append(load_model(f"./models/lidar_model2_{i}.keras"))
     multiple_models["rot"].append(load_model(f"./models/lidar_model3_{i}.keras"))

@@ -42,7 +42,7 @@ for i in progressBar:
 # np.random.shuffle(xTrain)
 # np.random.set_state(rngState)
 # np.random.shuffle(yTrain)
-np.savetxt("./data/training.csv", np.column_stack((xTrain, yTrain)), delimiter=",", fmt="%.15f")
+# np.savetxt("./data/training.csv", np.column_stack((xTrain, yTrain)), delimiter=",", fmt="%.15f")
 
 # Generate test examples
 xTest = np.empty((numTestSamples, numDistances))
@@ -64,7 +64,7 @@ for i in progressBar:
     for j in range(0, numObservations, obsIndexStep):
         xTest[i, k] = lidarDistance(index2Angle(j), w, p, rot, theta, curvature)
         k += 1
-np.savetxt("./data/test.csv", np.column_stack((xTest, yTest)), delimiter=",", fmt="%.15f")
+# np.savetxt("./data/test.csv", np.column_stack((xTest, yTest)), delimiter=",", fmt="%.15f")
 
 # Create and save model
 # model = models.Sequential()
@@ -84,30 +84,26 @@ np.savetxt("./data/test.csv", np.column_stack((xTest, yTest)), delimiter=",", fm
 # model.save("lidar_model.keras")
 
 model = models.Sequential([
-    layers.BatchNormalization(),
     layers.Reshape((1080, 1,)),
 
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
+    layers.Conv1D(8, kernel_size=3, padding='valid'),
     layers.ELU(),
-    #LeakyReLU(alpha=0.1),
     layers.MaxPooling1D(pool_size=2),
 
-    layers.Conv1D(1, kernel_size=3, padding='valid'),
+    layers.Conv1D(16, kernel_size=3, padding='valid'),
     layers.ELU(),
-    #LeakyReLU(alpha=0.1),
     layers.MaxPooling1D(pool_size=4),
 
     layers.Flatten(),
     layers.Dense(64, kernel_regularizer=regularizers.l2(0.0001)),
     layers.ELU(),
-    #LeakyReLU(alpha=0.1),
 
     layers.Dense(3)
 ])
 model.compile(optimizer='adam', loss='mean_squared_error',metrics=['accuracy'])
-model.build((32,1080))
+model.build((1, 1080))
 model.summary()
 model.fit(np.array(xTrain), np.array(yTrain), epochs=30, verbose=1)
 loss, acc = model.evaluate(xTest, yTest, verbose=1)
 print('Model accuracy: {:5.2f}%'.format(100 * acc))
-model.save("lidar_model.keras")
+model.save("models/lidar_model_all.keras")
