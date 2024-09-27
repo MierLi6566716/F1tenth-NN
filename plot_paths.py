@@ -102,9 +102,42 @@ def save_trajectories(outPath):
 
                         dataToAdd = np.column_stack((times, points[:,0], points[:, 1], rots))
                         df.loc[:numRowsToAdd, "LapTime":] = dataToAdd
-                        print(df)
 
                         dataFrames.append(df)
+
+    pd.concat(dataFrames).to_csv(outPath, index=False)
+
+def save_ideal_trajectory(outPath):
+    dfColumns = {
+        "StartingPosition": pd.Series(dtype="float64"),
+        "StartingRotation": pd.Series(dtype="float64"),
+        "LapTime": pd.Series(dtype="float64"),
+        "PositionX": pd.Series(dtype="float64"),
+        "PositionY": pd.Series(dtype="float64"),
+        "Rotation": pd.Series(dtype="float64")}
+
+    dataFrames = []
+
+    rotStep = np.pi/3
+    positionOffsets = [-2.8, -2, -1, 0, 1, 2, 2.8]
+    rotationOffsets = np.arange(-np.pi/3, np.pi/3 + rotStep, rotStep)
+
+    for positionOffset in positionOffsets:
+        for rotationOffset in rotationOffsets:
+            currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
+            points, rots, times, crashed = run_sim(currentStartPosition, planners.PurePursuit())
+
+            numRowsToAdd = len(points)
+
+            df = pd.DataFrame(columns=dfColumns, index=range(numRowsToAdd))
+
+            df["StartingPosition"] = positionOffset
+            df["StartingRotation"] = rotationOffset
+
+            dataToAdd = np.column_stack((times, points[:,0], points[:, 1], rots))
+            df.loc[:numRowsToAdd, "LapTime":] = dataToAdd
+
+            dataFrames.append(df)
 
     pd.concat(dataFrames).to_csv(outPath, index=False)
 
