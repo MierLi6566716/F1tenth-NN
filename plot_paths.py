@@ -1,8 +1,8 @@
 import numpy as np
-import tensorflow as tf
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import matplotx
+import pandas as pd
 from pathlib import Path
 import planners
 import os
@@ -31,6 +31,7 @@ def run_sim(startPosition, planner, lidarFunc=None):
     # simulation loop
     racecar_env = gym.make('f110_gym:f110-v0', map=os.path.join(mapDir, mapName), map_ext="." + mapExt, num_agents=1)
     obs, step_reward, done, info = racecar_env.reset(poses=np.array([startPosition]))
+
     points = [np.array(startPosition[:3])]
     times = [0]
     lapTime = 0.
@@ -61,6 +62,51 @@ def run_sim(startPosition, planner, lidarFunc=None):
     print(f"Number of steps: {stepNumber}")
     points = np.vstack(points)
     return points[:,:2], points[:,2], np.array(times), simFinished
+
+def save_trajectories(outPath):
+
+    dfColumns = {
+        "WidthModelSize": pd.Series(dtype="int"),
+        "PositionModelSize": pd.Series(dtype="int"),
+        "RotationModelSize": pd.Series(dtype="int"),
+        "StartingPosition": pd.Series(dtype="float64"),
+        "StartingRotation": pd.Series(dtype="float64"),
+        "LapTime": pd.Series(dtype="float64"),
+        "PositionX": pd.Series(dtype="float64"),
+        "PositionY": pd.Series(dtype="float64"),
+        "Rotation": pd.Series(dtype="float64")}
+
+    dataFrames = []
+
+    rotStep = np.pi/3
+    positionOffsets = [-2.8, -2, -1, 0, 1, 2, 2.8]
+    rotationOffsets = np.arange(-np.pi/3, np.pi/3 + rotStep, rotStep)
+
+    for widthArchitecture in range(1, 6):
+        for posArchitecture in range(1, 6):
+            for rotArchitecture in range(1, 6):
+                for positionOffset in positionOffsets:
+                    for rotationOffset in rotationOffsets:
+
+                        lidarFunc = lambda obs: lidar_sensing.getMultipleModelOutput(obs, widthArchitecture, posArchitecture, rotArchitecture)
+                        currentStartPosition = startPosition + np.array([positionOffset, 0, rotationOffset])
+                        points, rots, times, crashed = run_sim(currentStartPosition, planners.PurePursuit(), lidarFunc)
+
+                        numRowsToAdd = len(points)
+                        df = pd.DataFrame(columns=dfColumns, index=range(numRowsToAdd))
+                        df["WidthModelSize"] = widthArchitecture
+                        df["PositionModelSize"] = posArchitecture
+                        df["RotationModelSize"] = rotArchitecture
+                        df["StartingPosition"] = positionOffset
+                        df["StartingRotation"] = rotationOffset
+
+                        dataToAdd = np.column_stack((times, points[:,0], points[:, 1], rots))
+                        df.loc[:numRowsToAdd, "LapTime":] = dataToAdd
+                        print(df)
+
+                        dataFrames.append(df)
+
+    pd.concat(dataFrames).to_csv(outPath, index=False)
 
 
 def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitecture):
@@ -187,5 +233,5 @@ def plot_paths(figureDirectory, widthArchitecture, posArchitecture, rotArchitect
 #         for rotArchitecture in range(1, 6):
 #             plot_paths("~/Desktop/figures", widthArchitecture, posArchitecture, rotArchitecture)
 
-plot_paths("~/Desktop/figures", 1, 5, 1)
-plot_paths("~/Desktop/figures", 1, 1, 5)
+# plot_paths("~/Desktop/figures", 1, 5, 1)
+# plot_paths("~/Desktop/figures", 1, 1, 5)
