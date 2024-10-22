@@ -2,6 +2,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import csv
 from pathlib import Path
+import pandas as pd
 
 def load_csv_data_ideal(file_path):
     positions_x = []
@@ -28,6 +29,30 @@ def load_csv_data(file_path, width, position, rotation):
             rotations.append(float(row['Rotation']))
     return np.array(positions_x), np.array(positions_y), np.array(rotations)
 
+def get_dev(ideal_file_path, real_file_path, width, position, rotation):
+    df_real = pd.read_csv(real_file_path)
+    df_ideal = pd.read_csv(ideal_file_path)
+    df_real_sorted = df_real[(df_real['WidthModelSize'] == width) & (df_real['PositionModelSize'] == position) & (df_real['RotationModelSize'] == rotation)]
+    group_columns = ['StartingPosition', 'StartingRotation']
+    grouped_df1 = df_real_sorted.groupby(group_columns)
+    grouped_df2 = df_ideal.groupby(group_columns)
+    max_differences = []
+    all_differences = [] 
+    for group_name, group_df1 in grouped_df1:
+        if group_name in grouped_df2.groups:
+            group_df2 = grouped_df2.get_group(group_name)
+            if len(group_df2) > len(group_df1):
+                group_df2 = group_df2.head(len(group_df1)) 
+            group_df1 = pd.DataFrame({'Dev': np.sqrt(group_df1['PositionX'] ** 2 + group_df1['PositionY'] ** 2)})
+            group_df2 = pd.DataFrame({'Dev': np.sqrt(group_df2['PositionX'] ** 2 + group_df2['PositionY'] ** 2)})
+            differences = (group_df1['Dev'].reset_index(drop=True) - group_df2['Dev'].reset_index(drop=True)).abs()
+            all_differences.extend(differences)
+            max_diff = differences.max().max()
+            max_differences.append(max_diff)
+    average_max_difference = sum(max_differences) / len(max_differences)
+    average_difference = np.mean(all_differences)
+    return average_max_difference, average_difference, all_differences
+
 for w in range(1,6):
     for p in range(1,6):
         for r in range(1,6):
@@ -44,27 +69,28 @@ for w in range(1,6):
             actual_positions_y = actual_positions_y[:min_length]
             actual_rotations = actual_rotations[:min_length]
 
-            position_diff_x = actual_positions_x - ideal_positions_x
-            position_diff_y = actual_positions_y - ideal_positions_y
-            rotation_diff = actual_rotations - ideal_rotations
+            # position_diff_x = actual_positions_x - ideal_positions_x
+            # position_diff_y = actual_positions_y - ideal_positions_y
+            # position_diff = np.sqrt(position_diff_x ** 2 + position_diff_y ** 2)
 
-            rotation_diff = np.mod(rotation_diff + np.pi, 2 * np.pi) - np.pi
+            # rotation_diff = actual_rotations - ideal_rotations
+            # rotation_diff = np.mod(rotation_diff + np.pi, 2 * np.pi) - np.pi
 
-            fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(12, 4))
+            avg_max_diff, avg_diff, position_diff= get_dev('ideal_trajectories.csv', 'trajectories.csv', w, p, r)
+
+
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 4))
 
             ax1.scatter(ideal_positions_x, ideal_positions_y, label='Ideal Trajectory', color='blue', s=1)
             ax1.scatter(actual_positions_x, actual_positions_y, label='Actual Trajectory', color='red', s=1)
             ax1.set_title("Actual vs. Ideal Trajectory")
             ax1.legend()
 
-            ax2.scatter(range(len(position_diff_x)), position_diff_x, label='PositionX Difference', color='green', s=1)
-            ax2.scatter(range(len(position_diff_y)), position_diff_y, label='PositionY Difference', color='orange', s=1)
+            ax2.scatter(range(len(position_diff)), position_diff, label='Deviation', color='green', s=1)
+            ax2.axhline(y=avg_diff, color='red', linestyle='--', label=f'Average Deviation ({avg_diff})')
+            ax2.axhline(y=avg_max_diff, color='blue', linestyle='-', label=f'Average max Deviation ({avg_max_diff})')
             ax2.set_title("Position Difference (Actual - Ideal)")
             ax2.legend()
-
-            ax3.scatter(range(len(rotation_diff)), rotation_diff, label='Rotation Difference', color='purple', s=1)
-            ax3.set_title("Rotation Difference (Actual - Ideal)")
-            ax3.legend()
 
             plt.tight_layout()
 
