@@ -53,6 +53,8 @@ def get_dev(ideal_file_path, real_file_path, width, position, rotation):
     average_difference = np.mean(all_differences)
     return average_max_difference, average_difference, all_differences
 
+results_dict = {}
+
 for w in range(1,6):
     for p in range(1,6):
         for r in range(1,6):
@@ -78,6 +80,7 @@ for w in range(1,6):
 
             avg_max_diff, avg_diff, position_diff= get_dev('ideal_trajectories.csv', 'trajectories.csv', w, p, r)
 
+            results_dict[(w, p, r)] = {'avg_max_diff': avg_max_diff, 'avg_diff': avg_diff}
 
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 4))
 
@@ -95,3 +98,13 @@ for w in range(1,6):
             plt.tight_layout()
 
             plt.savefig(f'trajectory_images/trajectory_difference_{w}_{p}_{r}.png', dpi=300)
+
+csv_file_path = 'data/trajectory_deviations.csv'
+with open(csv_file_path, mode='w', newline='') as csv_file:
+    writer = csv.writer(csv_file)
+    writer.writerow(['w', 'p', 'r', 'avg_max_diff', 'avg_diff']) 
+    
+    for (w, p, r), values in results_dict.items():
+        writer.writerow([w, p, r, values['avg_max_diff'], values['avg_diff']])
+
+print(f"Results saved to {csv_file_path}")
