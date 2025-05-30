@@ -9,7 +9,7 @@ def reorder_parameters(data, order):
     return sorted_data
 
 
-file_path = 'trajectory_deviations.csv'
+file_path = './data/trajectory_deviations.csv'
 trajectory_data = pd.read_csv(file_path)
 
 parameter_order = ['w', 'p', 'r'] 
