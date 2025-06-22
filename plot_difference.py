@@ -55,49 +55,46 @@ def get_dev(ideal_file_path, real_file_path, width, position, rotation):
 
 results_dict = {}
 
+import matplotlib.pyplot as plt
+
 for w in range(1,6):
     for p in range(1,6):
         for r in range(1,6):
-            Path("trajectory_images").mkdir(parents=True, exist_ok=True)
-            ideal_positions_x, ideal_positions_y, ideal_rotations = load_csv_data_ideal('ideal_trajectories.csv')
-            actual_positions_x, actual_positions_y, actual_rotations = load_csv_data('trajectories.csv', str(w), str(p), str(r))
+            ideal_x, ideal_y, _ = load_csv_data_ideal('ideal_trajectories.csv')
+            actual_x, actual_y, _ = load_csv_data('trajectories.csv',
+                                                  str(w), str(p), str(r))
 
-            min_length = min(len(ideal_positions_x), len(actual_positions_x))
-            ideal_positions_x = ideal_positions_x[:min_length]
-            ideal_positions_y = ideal_positions_y[:min_length]
-            ideal_rotations = ideal_rotations[:min_length]
+            n = min(len(ideal_x), len(actual_x))
+            ideal_x, ideal_y = ideal_x[:n], ideal_y[:n]
+            actual_x, actual_y = actual_x[:n], actual_y[:n]
 
-            actual_positions_x = actual_positions_x[:min_length]
-            actual_positions_y = actual_positions_y[:min_length]
-            actual_rotations = actual_rotations[:min_length]
+            Path("trajectory_images").mkdir(exist_ok=True)
 
-            # position_diff_x = actual_positions_x - ideal_positions_x
-            # position_diff_y = actual_positions_y - ideal_positions_y
-            # position_diff = np.sqrt(position_diff_x ** 2 + position_diff_y ** 2)
+            fig, ax = plt.subplots(figsize=(6,6))
 
-            # rotation_diff = actual_rotations - ideal_rotations
-            # rotation_diff = np.mod(rotation_diff + np.pi, 2 * np.pi) - np.pi
+            ax.scatter(ideal_x, ideal_y,
+                    label='Ideal Trajectory',
+                    color='blue',   # blue
+                    s=2)
+            ax.scatter(actual_x, actual_y,
+                    label='Actual Trajectory',
+                    color='red',    # red
+                    s=2)
 
-            avg_max_diff, avg_diff, position_diff= get_dev('ideal_trajectories.csv', 'trajectories.csv', w, p, r)
+            ax.set_title(f'Trajectory Comparison (w={w}, p={p}, r={r})',
+                        fontsize=17, fontweight='bold')
+            ax.set_xlabel('Initial Position (m)', fontsize=16)
+            ax.set_ylabel('Time (s)', fontsize=16)
 
-            results_dict[(w, p, r)] = {'avg_max_diff': avg_max_diff, 'avg_diff': avg_diff}
+            ax.set_ylim(0, 12)
 
-            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 4))
-
-            ax1.scatter(ideal_positions_x, ideal_positions_y, label='Ideal Trajectory', color='blue', s=1)
-            ax1.scatter(actual_positions_x, actual_positions_y, label='Actual Trajectory', color='red', s=1)
-            ax1.set_title("Actual vs. Ideal Trajectory")
-            ax1.legend()
-
-            ax2.scatter(range(len(position_diff)), position_diff, label='Deviation', color='green', s=1)
-            ax2.axhline(y=avg_diff, color='red', linestyle='--', label=f'Average Deviation ({avg_diff})')
-            ax2.axhline(y=avg_max_diff, color='blue', linestyle='-', label=f'Average max Deviation ({avg_max_diff})')
-            ax2.set_title("Position Difference (Actual - Ideal)")
-            ax2.legend()
+            ax.legend(fontsize=14)
+            ax.tick_params(axis='both', which='major', labelsize=12)
 
             plt.tight_layout()
+            plt.savefig(f'trajectory_images/trajectory_{w}_{p}_{r}.png', dpi=300)
+            plt.close(fig)
 
-            plt.savefig(f'trajectory_images/trajectory_difference_{w}_{p}_{r}.png', dpi=300)
 
 csv_file_path = 'data/trajectory_deviations.csv'
 with open(csv_file_path, mode='w', newline='') as csv_file:
